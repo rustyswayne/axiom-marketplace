@@ -21,6 +21,16 @@ This skill activates when the user asks to:
 - Author a PRD's feature and child stories
 - Propose a new skill or agent refinement
 
+## Resolve the provider first
+
+Before running this workflow, find the checkout root with `git rev-parse --show-toplevel` and run the provider check from that root. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the working directory at the checkout root.
+
+```bash
+uv run "<skill-dir>/../../scripts/resolve_provider.py"
+```
+
+Continue only if the check exits successfully and prints `ado`. Otherwise report its guidance and stop before contacting a repository service. If the check itself cannot run, report the error and stop.
+
 ## Prerequisites
 
 - **`uv`**, which runs the helper. The helper uses only the Python standard library, so it needs no package feed, no feed credential, and no project `.venv`
@@ -28,7 +38,7 @@ This skill activates when the user asks to:
   - **An `az` login** (recommended): the helper runs `az account get-access-token` for Azure DevOps and uses that token. Nothing is stored. Check with `az account show`. When `az`'s default tenant is not the org's tenant, set `tenant` (the tenant ID) at the top level of `.teamwork/project.json`
   - **`ADO_PAT`**, used when there is no `az` login, or once when ADO refuses the `az` token: a PAT with work-item write scope, in the environment or in a git-ignored `.env` at or above the repo root (the helper loads `.env` automatically). Never echo the PAT
   - With neither, the helper stops and names both. Offer `az login` first
-- **`.teamwork/project.json`**: supplies `organization`, the default `project`, and its `areaPath` (or its `team`, from which the area path is derived as `"{project}\\{team}"`). If it does not exist, say so and offer to run `axiom-ado:init-solution`. Do not guess these values
+- **`.teamwork/project.json`** supplies `organization`, the default `project`, and its `areaPath` (or its `team`, from which the area path is derived as `"{project}\\{team}"`). Do not guess these values.
 
 MCP read tools may be used to fetch and verify work items, but **not** for writes.
 

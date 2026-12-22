@@ -17,13 +17,21 @@ This skill activates when:
 - User wants to check what's assigned to them
 - User mentions ADO, Azure DevOps, board, work items, or PRs
 
+## Resolve the provider first
+
+Before running this workflow, find the checkout root with `git rev-parse --show-toplevel` and run the provider check from that root. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the working directory at the checkout root.
+
+```bash
+uv run "<skill-dir>/../../scripts/resolve_provider.py"
+```
+
+Continue only if the check exits successfully and prints `ado`. Otherwise report its guidance and stop before contacting a repository service. If the check itself cannot run, report the error and stop.
+
 ## Prerequisites
 
 ### `.teamwork/project.json`
 
 Each solution repo has a `.teamwork/project.json` with its ADO connection details. **Read this file before making any ADO MCP calls** to resolve organization, project, team, repository, and board values.
-
-**If the file does not exist, say so, and offer to run `axiom-ado:init-solution`** instead of asking for each value or guessing.
 
 The file supports multiple ADO projects, each with multiple repositories and boards. Every level has a `default` flag:
 

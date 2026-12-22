@@ -1,7 +1,7 @@
 {
   "name": "axiom-ado",
-  "version": "1.5.1",
-  "description": "Azure DevOps boards, PRs, branching, and work-item authoring, plus init-solution to set up a repo's .teamwork settings",
+  "version": "1.6.0",
+  "description": "Azure DevOps boards, PRs, branching, and work-item authoring, plus GitHub and Azure DevOps repo setup",
   "author": { "name": "Axiom Team" },
   "repository": "https://github.com/rustyswayne/axiom-marketplace",
   "keywords": ["azure-devops", "pull-requests", "work-items", "branching"]

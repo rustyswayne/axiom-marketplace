@@ -4,6 +4,11 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-ado
 
+### 1.6.0 — 2026-12-22
+
+- `init-solution` sets up GitHub and Azure DevOps repositories and previews changes before writing them.
+- Workflow skills check the configured provider before contacting a repository service. Existing Azure DevOps settings still work through `organization`.
+
 ### 1.5.1 — 2026-12-22
 
 - `story-author` calls its script as `<skill-dir>/scripts/...`, which the agent replaces with the skill's folder. It no longer relies on a variable only Claude Code fills in, and the command cannot run a solution repo's script by mistake.

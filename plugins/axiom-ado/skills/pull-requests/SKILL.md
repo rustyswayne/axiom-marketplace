@@ -16,9 +16,19 @@ This skill activates when:
 - Merging a pull request
 - User asks to "create a PR", "push and create PR", or "merge"
 
+## Resolve the provider first
+
+Before running this workflow, find the checkout root with `git rev-parse --show-toplevel` and run the provider check from that root. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the working directory at the checkout root.
+
+```bash
+uv run "<skill-dir>/../../scripts/resolve_provider.py"
+```
+
+Continue only if the check exits successfully and prints `ado`. Otherwise report its guidance and stop before contacting a repository service. If the check itself cannot run, report the error and stop.
+
 ## Prerequisites
 
-- Read `.teamwork/project.json` to resolve `{repoGuid}`, `{project}`, the project GUID, and the target branch. If it does not exist, say so and offer to run `axiom-ado:init-solution`
+- Read `.teamwork/project.json` to resolve `{repoGuid}`, `{project}`, the project GUID, and the target branch.
 - Read `.teamwork/team.json` when assigning reviewers, to resolve `adoId` from short names
 - The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-ado:ado-project`
 
