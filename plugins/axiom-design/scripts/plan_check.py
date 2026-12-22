@@ -4,7 +4,7 @@
 # ///
 """Check an implementation plan note for structure and scope.
 
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/plan_check.py" "<vault>/50-designs/{slug}/{slug}.plan.md" [--json]
+    uv run "<skill-dir>/../../scripts/plan_check.py" "<vault>/50-designs/{slug}/{slug}.plan.md" [--json]
 
 A plan is a part of a design in a schema v2 vault. It breaks the design into features
 and tasks by logical scope:

@@ -9,11 +9,11 @@ Answer "if this note changes, what else needs review?" from the vault's typed li
 
 ## Run it
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"
-uv run "../../scripts/vault.py" "<vault>" impact "<note name>" [--depth N]
+uv run "<skill-dir>/../../scripts/find_vault.py"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" impact "<note name>" [--depth N]
 ```
 
 When the user names the vault folder, pass it: `find_vault.py --start "<folder>"`. `find_vault.py` must report `layout: v2`. A legacy vault has no typed links; say so and stop. On exit 3 or 4 (no path to a vault on this workstation, or a path to another project's vault), offer `axiom-design:vault-init`. Exit 2 means `.teamwork/project.json` has a `vault` entry that cannot be used: show the message, and keep only `name` (and `setting`) there. If the note name is loose ("the auth decision"), find it first with `vault.py "<vault>" index --type decision` and match on the summary. Do not open notes to find it.
@@ -45,7 +45,7 @@ Notes that are `dropped`, `superseded`, `retired`, or `deferred` are left out. N
 Get the summary and TL;DR of the strong hits in one call:
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" brief --note "big-thing,big-thing.api" --level 1
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" brief --note "big-thing,big-thing.api" --level 1
 ```
 
 Open a full note only when its TL;DR shows it relies on the part that is changing, and then read the one section, not the whole note.
@@ -68,5 +68,5 @@ Say plainly when a note needs no change after you read its TL;DR. Do not edit th
 
 ## Files in this skill
 
-- `../../scripts/vault.py`: `impact`, `brief`, and `index` (shared with the other vault skills)
-- `../../scripts/find_vault.py`: finds the vault
+- `<skill-dir>/../../scripts/vault.py`: `impact`, `brief`, and `index` (shared with the other vault skills)
+- `<skill-dir>/../../scripts/find_vault.py`: finds the vault

@@ -4,7 +4,7 @@
 # ///
 """Markdown-correct ADO work-item writer for the story-author skill.
 
-Run it with ``uv run "${CLAUDE_PLUGIN_ROOT}/skills/story-author/scripts/wit_write.py"``.
+Run it with ``uv run "<skill-dir>/scripts/wit_write.py"``.
 Standard library only: no package feed. It signs in with the engineer's ``az`` login, or an ``ADO_PAT``.
 
 Why this exists

@@ -16,11 +16,11 @@ There are two layers:
 
 ## Find the vault and read the terms
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
-uv run "../../scripts/vault.py" "<vault>" index --type term --all
+uv run "<skill-dir>/../../scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --type term --all
 ```
 
 `find_vault.py` must print `layout: v2`; a legacy vault has no lexicon. On exit 3 or 4, offer `axiom-design:vault-init`. Exit 2 means `.teamwork/project.json` has a `vault` entry that cannot be used: show the message, and keep only `name` (and `setting`) there. The index gives one line per term with its summary, its aliases, and its avoid words. Read that, not the notes.
@@ -37,14 +37,14 @@ Look for the word in the index: as a term's name, in its aliases, or in an avoid
 
 1. **Check it is new.** No term with that name or alias. If the word exists with another meaning, the new note carries its context in parentheses: `stage (ux flow)`, `stage (pipeline)`.
 2. **Agree the meaning** with the engineer in one sentence, and ask which other words people use for it. Each is either fine (`aliases`) or to be avoided (`avoid`). Never guess an avoid word: banning a word changes how everyone writes.
-3. **Write the note** from `../../assets/vault/managed/_meta/templates/term.md`, as `20-lexicon/{term}.md`:
+3. **Write the note** from `<skill-dir>/../../assets/vault/managed/_meta/templates/term.md`, as `20-lexicon/{term}.md`:
    - `scope: project`, and `context` when the word has another meaning elsewhere
    - `summary`: one sentence, 30 words or fewer
    - **Means**, **Not**, and **Example**, in 200 words or fewer
 4. **Lint**, because a new avoid word can flag notes that were clean:
 
    ```bash
-   uv run "../../scripts/vault.py" "<vault>" lint
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
    ```
 
    List the notes it now flags. Fix them only if asked (`axiom-design:vault-lint`).
@@ -58,7 +58,7 @@ Look for the word in the index: as a term's name, in its aliases, or in an avoid
 A term's meaning is used wherever its word is written, so check first:
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" impact "<term>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" impact "<term>"
 ```
 
 `term-use` lines are notes that use the word or an alias; `mention` lines link to the term. Show the list before changing the meaning.
@@ -72,7 +72,7 @@ uv run "../../scripts/vault.py" "<vault>" impact "<term>"
 Any text file works: a note, a message, a PR description.
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" lexcheck "<file>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lexcheck "<file>"
 ```
 
 Each line names the file, the line number, the word, and the term to use. Text in code spans and code blocks is skipped. Report the lines. Replace the words only when asked, and leave quoted text as it is: a quotation keeps the speaker's word.
@@ -81,7 +81,7 @@ For text that is not in a file, write it to a temporary file outside the vault, 
 
 ## Files in this skill
 
-- `../../scripts/vault.py`: `index`, `impact`, `lint`, and `lexcheck` (shared with the other vault skills)
-- `../../scripts/find_vault.py`: finds the vault
-- `../../assets/vault/managed/_meta/templates/term.md`: the term template
-- `../../assets/vault/managed/20-lexicon/universal/`: the universal terms, as shipped
+- `<skill-dir>/../../scripts/vault.py`: `index`, `impact`, `lint`, and `lexcheck` (shared with the other vault skills)
+- `<skill-dir>/../../scripts/find_vault.py`: finds the vault
+- `<skill-dir>/../../assets/vault/managed/_meta/templates/term.md`: the term template
+- `<skill-dir>/../../assets/vault/managed/20-lexicon/universal/`: the universal terms, as shipped

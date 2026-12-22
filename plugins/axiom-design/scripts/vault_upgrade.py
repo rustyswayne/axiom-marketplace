@@ -4,8 +4,8 @@
 # ///
 """Copy a legacy design vault into a new schema v2 vault.
 
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" --dry-run
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" [--only slug,slug]
+    uv run "<skill-dir>/../../scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" --dry-run
+    uv run "<skill-dir>/../../scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" [--only slug,slug]
 
 The legacy vault is only read: nothing in it is changed, moved, or deleted, so it stays as
 the rollback. The new vault is created with ``vault.py init`` if it is not one yet. A note

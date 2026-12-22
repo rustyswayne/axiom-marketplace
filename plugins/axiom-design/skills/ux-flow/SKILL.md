@@ -30,11 +30,11 @@ So the value isn't in the notes themselves. It comes from three things, and you 
 
 **Check for a schema v2 vault first.**
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"                      # the vault for this repo
-uv run "../../scripts/find_vault.py" --start "<folder>"   # when the user names the vault folder
+uv run "<skill-dir>/../../scripts/find_vault.py"                      # the vault for this repo
+uv run "<skill-dir>/../../scripts/find_vault.py" --start "<folder>"   # when the user names the vault folder
 ```
 
 - **`layout: v2`:** read `references/vault-v2.md` now. In a v2 vault the notes live in the design's folder, have no dates in their names, keep status in one property, and cite principles by name. That file replaces the matching rules below and in `references/conventions.md`; everything else in this skill applies as written.
@@ -49,7 +49,7 @@ uv run "../../scripts/find_vault.py" --start "<folder>"   # when the user names 
 2. `$DESIGN_DOCS_VAULT`
 3. a path the user gives
 
-**Templates come from this plugin**, never from the vault: always use the copies in `assets/templates/` (the hub, the six stage templates, and the principles template). A vault no longer needs `Templates/ux-flow-*.md`, and copies left in one are ignored. In a v2 vault, never copy a template: `ux_flow_note.py` renders it with the v2 names and properties (see `references/vault-v2.md`). If there's no vault, write to `./ux-flow/YYYY-MM-DD-{slug}/` unless the user names a place.
+**Templates come from this plugin**, never from the vault: always use the copies in `<skill-dir>/assets/templates/` (the hub, the six stage templates, and the principles template). A vault no longer needs `Templates/ux-flow-*.md`, and copies left in one are ignored. In a v2 vault, never copy a template: `ux_flow_note.py` renders it with the v2 names and properties (see `references/vault-v2.md`). If there's no vault, write to `./ux-flow/YYYY-MM-DD-{slug}/` unless the user names a place.
 
 **`{project}` in the templates** is the project note this work belongs to, written as a wikilink. Use the project note the vault already links features to (for example `[[sdp-instrumentation]]`); in a repo, use the repo's name (the default repository `name` in `.teamwork/project.json`, otherwise the git folder name). Ask when it isn't clear, and leave the `project` line out rather than guess.
 
@@ -116,8 +116,8 @@ Be willing to cut. The failure this process exists to fix is keeping everything.
 Run the trace check on the folder, and the formatting check on each note you wrote:
 
 ```bash
-uv run "../../scripts/trace_check.py" "<feature folder>"
-uv run "../../scripts/check_md_format.py" "<feature folder>"/*.md
+uv run "<skill-dir>/../../scripts/trace_check.py" "<feature folder>"
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<feature folder>"/*.md
 ```
 
 Both scripts are in the plugin's shared `scripts/` folder, the same copies `axiom-design:design-docs` and `axiom-design:ux-flow-trace-check` use. `uv run` works the same on Windows and macOS, and the scripts need only the standard library.
@@ -125,7 +125,7 @@ Both scripts are in the plugin's shared `scripts/` folder, the same copies `axio
 In a v2 vault, pass the design folder (`50-designs/{slug}`) to the trace check, and also lint the vault. Use the plugin's copy of the script, never the vault's own `_meta/scripts/vault.py`, which may be older:
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
 ```
 
 Fix every error before proposing. Warnings are fine only if the note explains them. Paste the trace summary into the hub's Trace check section, with the date.
@@ -183,7 +183,7 @@ Once the brief is Accepted:
 - `references/stage-1-roles.md` … `stage-6-brief.md`: what each stage must decide, a question bank, and common mistakes
 - `references/principles.md`: what a product principle is, who adopts it, and how a stage uses one
 - `references/handoffs.md`: where other UX and design skills fit, and when to hand off
-- `../../scripts/trace_check.py`: the traceability and cutting-rule check (also run by the `axiom-design:ux-flow-trace-check` skill)
-- `../../scripts/check_md_format.py`: the vault's Markdown formatting check (shared with `axiom-design:design-docs`)
-- `../../scripts/ux_flow_note.py`: writes the UX hub or a stage note in a v2 vault, from the templates above
-- `../../scripts/find_vault.py` and `vault.py`: find the vault and its layout, and lint a v2 vault (shared with the other `axiom-design` skills)
+- `<skill-dir>/../../scripts/trace_check.py`: the traceability and cutting-rule check (also run by the `axiom-design:ux-flow-trace-check` skill)
+- `<skill-dir>/../../scripts/check_md_format.py`: the vault's Markdown formatting check (shared with `axiom-design:design-docs`)
+- `<skill-dir>/../../scripts/ux_flow_note.py`: writes the UX hub or a stage note in a v2 vault, from the templates above
+- `<skill-dir>/../../scripts/find_vault.py` and `vault.py`: find the vault and its layout, and lint a v2 vault (shared with the other `axiom-design` skills)

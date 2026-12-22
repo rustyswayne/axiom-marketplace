@@ -38,10 +38,10 @@ Status moves into the `status` property (implemented becomes `done`, abandoned `
 
 ### 2. Dry run first, always
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" --dry-run
+uv run "<skill-dir>/../../scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" --dry-run
 ```
 
 It writes nothing. Go through the report with the engineer:
@@ -58,7 +58,7 @@ For a large vault, upgrade a few designs first to see the result: add `--only sl
 ### 3. Run it, after approval
 
 ```bash
-uv run "../../scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" --project "<project name>"
+uv run "<skill-dir>/../../scripts/vault_upgrade.py" "<legacy vault>" --to "<new vault>" --project "<project name>"
 ```
 
 It creates the new vault if it is not one yet, copies the notes, and lints the result. Exit 1 means the new vault has lint errors: the report lists them, and `axiom-design:vault-lint` fixes them. A note that already exists in the new vault is never overwritten, so running it again only adds what is missing.
@@ -88,6 +88,6 @@ Work through the report's **Needs a person** list in this order. Stop after each
 
 ## Files in this skill
 
-- `../../scripts/vault_upgrade.py`: the copy, and its report
-- `../../scripts/vault.py`: `init` (run by the upgrade) and `lint`
-- `../../scripts/find_vault.py`: finds the legacy vault
+- `<skill-dir>/../../scripts/vault_upgrade.py`: the copy, and its report
+- `<skill-dir>/../../scripts/vault.py`: `init` (run by the upgrade) and `lint`
+- `<skill-dir>/../../scripts/find_vault.py`: finds the legacy vault

@@ -92,7 +92,7 @@ Report what you changed in a few lines: what you cut, what you moved up, and any
 
 ## Files in this plugin
 
-Paths that start with `../../` are relative to this skill's folder.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
-- `../../assets/comms-rules.md`: the short form of the rules that the session hook adds to every session
-- `../../hooks/hooks.json` and `../../scripts/comms_context.py`: the hook. Set `AXIOM_COMMS=off` in the environment to turn it off
+- `<skill-dir>/../../assets/comms-rules.md`: the short form of the rules that the session hook adds to every session
+- `<skill-dir>/../../hooks/hooks.json` and `<skill-dir>/../../scripts/comms_context.py`: the hook. Set `AXIOM_COMMS=off` in the environment to turn it off

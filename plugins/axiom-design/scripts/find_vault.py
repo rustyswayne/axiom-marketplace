@@ -4,8 +4,8 @@
 # ///
 """Find the design vault for the current folder, and say which layout it uses.
 
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py"
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py" --vault "<folder>"
+    uv run "<skill-dir>/../../scripts/find_vault.py"
+    uv run "<skill-dir>/../../scripts/find_vault.py" --vault "<folder>"
 
 A vault's path differs from one workstation to the next, so it is never stored in the
 repo. Each person keeps it in the repo's ``.claude/settings.local.json`` (not committed),

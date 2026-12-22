@@ -9,11 +9,11 @@ Write designs and decisions in the team's design vault. The vault has one of two
 
 ## 1. Find the vault and its layout
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"
-uv run "../../scripts/find_vault.py" --start "<folder>"   # when the user names the vault folder
+uv run "<skill-dir>/../../scripts/find_vault.py"
+uv run "<skill-dir>/../../scripts/find_vault.py" --start "<folder>"   # when the user names the vault folder
 ```
 
 | Result | Do |
@@ -27,12 +27,12 @@ The rest of this file is for a schema v2 vault. `<vault>` is the `vault:` folder
 
 ## 2. Read cheaply before you write
 
-1. Read `../../assets/vault/managed/_meta/schema.md` once per session. It is the only spec. The lists the scripts enforce (note types, folders, statuses, word budgets) are in `_meta/schema.json` beside it, and `vault.py schema` prints them.
+1. Read `<skill-dir>/../../assets/vault/managed/_meta/schema.md` once per session. It is the only spec. The lists the scripts enforce (note types, folders, statuses, word budgets) are in `_meta/schema.json` beside it, and `vault.py schema` prints them.
 2. Read the index, not the notes:
 
    ```bash
-   uv run "../../scripts/vault.py" "<vault>" index --type requirement,principle,decision,design
-   uv run "../../scripts/vault.py" "<vault>" index --type term
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --type requirement,principle,decision,design
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --type term
    ```
 
    One line per active note: name, type, status, summary. A term's line also lists the words to avoid. Add `--all` to see closed notes.
@@ -49,7 +49,7 @@ Never open a note to learn what it is.
 | The history of a design | `log` | `50-designs/{slug}/{slug}.log.md` | `log.md` |
 | A choice that binds later work | `decision` | `60-decisions/ADR-nnn-{slug}.md` | `decision.md` |
 
-Templates come from this plugin: `../../assets/vault/managed/_meta/templates/`. Replace `{{title}}` with the note's name, `{{date}}` with today's date, and `design-slug` with the hub's name.
+Templates come from this plugin: `<skill-dir>/../../assets/vault/managed/_meta/templates/`. Replace `{{title}}` with the note's name, `{{date}}` with today's date, and `design-slug` with the hub's name.
 
 **Names.** A slug is two to four words, lowercase, with hyphens. No dates in names: `created` holds the date. Names are unique across the vault, so check the index (`--all`) before choosing one.
 
@@ -85,7 +85,7 @@ Templates come from this plugin: `../../assets/vault/managed/_meta/templates/`. 
 
 Status lives in the `status` property and nowhere else: no status tag, no `**Status:**` line, no status table. A note never moves when its status changes; the views in `90-views/` and the index hide closed notes.
 
-`draft` → `proposed` → `accepted` → `done`, plus `parked`, `dropped`, and `superseded`. The list comes from the schema file, and `uv run "../../scripts/vault.py" "<vault>" schema` prints it.
+`draft` → `proposed` → `accepted` → `done`, plus `parked`, `dropped`, and `superseded`. The list comes from the schema file, and `uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema` prints it.
 
 - **To `proposed`:** every open question has an owner.
 - **To `accepted`:** check every claim the design relies on against documentation, source, or a quick test, especially platform and API behavior. This step is mandatory. Then settle with the engineer whether the design is one feature or an epic of several, because that is cheapest to decide here.
@@ -140,8 +140,8 @@ Changing a status is not a marker. The engineer asks for it, and the checks in s
 ## 9. Check before you report
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" lint
-uv run "../../scripts/check_md_format.py" "<each note you created or edited>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you created or edited>"
 ```
 
 Fix every lint error, and every warning on the notes you wrote. `axiom-design:vault-lint` explains each finding. The formatting rules are in [references/markdown-formatting.md](references/markdown-formatting.md): one line per paragraph, list item, and table row, and US English.
@@ -152,5 +152,5 @@ Then report the notes written, the typed links you set, the log rows added, and 
 
 - [references/legacy-layout.md](references/legacy-layout.md): the whole workflow for a legacy vault (`Designs/`, `ADRs/`, dated names). Read it only for `layout: v1`
 - [references/markdown-formatting.md](references/markdown-formatting.md): the formatting rules for both layouts
-- `../../assets/vault/managed/_meta/`: the schema and the note templates
-- `../../scripts/vault.py`, `find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills
+- `<skill-dir>/../../assets/vault/managed/_meta/`: the schema and the note templates
+- `<skill-dir>/../../scripts/vault.py`, `find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills

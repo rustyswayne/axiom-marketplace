@@ -11,15 +11,15 @@ This skill does both halves: it captures, and it triages.
 
 ## 1. Find the vault
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
+uv run "<skill-dir>/../../scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
 ```
 
 It must print `layout: v2`. A legacy vault has no inbox; say so and stop. On exit 3 or 4, offer `axiom-design:vault-init`. Exit 2 means `.teamwork/project.json` has a `vault` entry that cannot be used: show the message, and keep only `name` (and `setting`) there.
 
-`<vault>` is the `vault:` folder that was printed. Read `../../assets/vault/managed/_meta/schema.md` once per session.
+`<vault>` is the `vault:` folder that was printed. Read `<skill-dir>/../../assets/vault/managed/_meta/schema.md` once per session.
 
 ## 2. Capture
 
@@ -28,10 +28,10 @@ Use this when the user hands you something to keep, and does not ask for triage.
 1. **Choose the name.** A slug of two to four words, lowercase, with hyphens, and no date. Names are unique across the vault, so check:
 
    ```bash
-   uv run "../../scripts/vault.py" "<vault>" index --all
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --all
    ```
 
-2. **Write the note** to `<vault>/00-inbox/{slug}.md` from `../../assets/vault/managed/_meta/templates/inbox.md`. Replace `{{title}}` with the name and `{{date}}` with today's date.
+2. **Write the note** to `<vault>/00-inbox/{slug}.md` from `<skill-dir>/../../assets/vault/managed/_meta/templates/inbox.md`. Replace `{{title}}` with the name and `{{date}}` with today's date.
 3. **Put the capture under the heading**, in place of the template's instruction line. Keep the user's words. Do not summarize, tidy, or add to them. When the user says where it came from (a meeting, a person, a link), add one line for that.
 4. **Say where it went**, and nothing more. Do not triage unless asked.
 
@@ -50,8 +50,8 @@ An empty folder means the inbox is clear: say so and stop. Open each note; most 
 Then read the index of the notes a capture could belong to, without opening them:
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" index --type requirement,principle,decision,design,risk,change,research,runbook
-uv run "../../scripts/vault.py" "<vault>" index --type term
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --type requirement,principle,decision,design,risk,change,research,runbook
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --type term
 ```
 
 ## 4. Propose, in batches
@@ -88,7 +88,7 @@ Never guess an `owner`, a term's `avoid` words, or a requirement's `quality`. As
 
 Work only through the rows the engineer approved. For each:
 
-1. **New note.** Use the template from `../../assets/vault/managed/_meta/templates/`. Replace `{{title}}` and `{{date}}`.
+1. **New note.** Use the template from `<skill-dir>/../../assets/vault/managed/_meta/templates/`. Replace `{{title}}` and `{{date}}`.
    - Keep the `status` the template sets: `draft` for most types, `proposed` for `risk` and `decision`. Never set `accepted` or `done`; a person does that.
    - A numbered type takes the next free number from `index --type {type} --all`, and the name is `{ID}-{slug}`. Do not reuse a number.
    - `tags` are only areas listed in `<vault>/_meta/vault.json`, written `area/{name}`.
@@ -99,7 +99,7 @@ Work only through the rows the engineer approved. For each:
 4. **Delete.** Before removing an inbox note, check that nothing links to it:
 
    ```bash
-   uv run "../../scripts/vault.py" "<vault>" impact "<inbox note>"
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" impact "<inbox note>"
    ```
 
    - **The inbox note is being replaced** (a new note, a join, or a hand over): re-point each link to the note that replaces it.
@@ -110,8 +110,8 @@ Remove an inbox note only after the note that replaces it exists. Never move an 
 ## 6. Check before you report
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" lint
-uv run "../../scripts/check_md_format.py" "<each note you created or edited>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you created or edited>"
 ```
 
 Fix every lint error, and every warning on the notes you wrote. `axiom-design:vault-lint` explains each finding.
@@ -125,5 +125,5 @@ Then report in this order:
 
 ## Files in this skill
 
-- `../../assets/vault/managed/_meta/templates/`: the note templates
-- `../../scripts/vault.py`, `find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills
+- `<skill-dir>/../../assets/vault/managed/_meta/templates/`: the note templates
+- `<skill-dir>/../../scripts/vault.py`, `find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills

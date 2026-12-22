@@ -9,11 +9,11 @@ A capability says what the product does today. It is state: it is edited in plac
 
 ## 1. Find the vault, and read the rules
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"
-uv run "../../scripts/vault.py" "<vault>" schema
+uv run "<skill-dir>/../../scripts/find_vault.py"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema
 ```
 
 - It must print `layout: v2`, and the schema must list `capability`. A vault on an older schema needs `axiom-design:vault-update` first: say so and stop.
@@ -71,8 +71,8 @@ Use this when asked to verify a capability, or before a part is set `live`.
 ## 6. Check before you report
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" lint
-uv run "../../scripts/check_md_format.py" "<each note you wrote>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you wrote>"
 ```
 
 Report the notes written, what is still `unwritten`, any `unsettled` question with who can answer it, and any part whose check failed.
@@ -84,6 +84,6 @@ Report the notes written, what is still `unwritten`, any `unsettled` question wi
 
 ## Files in this skill
 
-- `../../scripts/vault.py`: `schema`, `index`, `brief`, `lint`
-- `../../scripts/find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills
-- `../../assets/vault/managed/_meta/templates/capability.md` and `part.md`: the templates
+- `<skill-dir>/../../scripts/vault.py`: `schema`, `index`, `brief`, `lint`
+- `<skill-dir>/../../scripts/find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills
+- `<skill-dir>/../../assets/vault/managed/_meta/templates/capability.md` and `part.md`: the templates

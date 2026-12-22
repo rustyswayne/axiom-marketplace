@@ -29,10 +29,10 @@ A vault's path differs from one workstation to the next, so it never goes into `
 
 ### 1. Check what exists
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"
+uv run "<skill-dir>/../../scripts/find_vault.py"
 ```
 
 | Result | Meaning | Do |
@@ -57,7 +57,7 @@ Each round has three questions or fewer. Each question says why it matters and o
 ### 3. Build the vault
 
 ```bash
-uv run "../../scripts/vault.py" "<vault folder>" init --project "<name>" --repo "<url>" --areas area1,area2
+uv run "<skill-dir>/../../scripts/vault.py" "<vault folder>" init --project "<name>" --repo "<url>" --areas area1,area2
 ```
 
 It creates the folders, copies the managed and seed files, and writes `_meta/vault.json`. The `--project` value is the vault's name. Read `<vault>/_meta/schema.md` once before writing any note.
@@ -87,7 +87,7 @@ Skip this step when the working folder is not a git repo: there is no repo to li
 2. Check it before saving it:
 
    ```bash
-   uv run "../../scripts/find_vault.py" --vault "<vault folder>"
+   uv run "<skill-dir>/../../scripts/find_vault.py" --vault "<vault folder>"
    ```
 
    Exit 3 means the folder is not a vault. Exit 4 means it is another project's vault, or a legacy vault. In both cases say so and ask again. On exit 0, the `setting:` line is the variable this repo reads.
@@ -103,14 +103,14 @@ Skip this step when the working folder is not a git repo: there is no repo to li
 ### 7. Lint and report
 
 ```bash
-uv run "../../scripts/vault.py" "<vault folder>" lint
-uv run "../../scripts/check_md_format.py" "<each note you wrote>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault folder>" lint
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you wrote>"
 ```
 
 Fix every error. Then report: the vault folder, each note written, each repo file changed, any open question with its owner, and a reminder to review and commit `.teamwork/`. Say that each teammate runs this skill once to link their own workstation (step 6). Point to `home.md` as the start page in Obsidian.
 
 ## Files in this skill
 
-- `../../scripts/vault.py`: `init`, `lint`, and the other vault commands (shared with `axiom-design:vault-update`, `axiom-design:vault-lint`, and `axiom-design:vault-impact`)
-- `../../scripts/find_vault.py`: finds the vault, and checks a folder before its path is saved
-- `../../assets/vault/`: the files `init` copies. Do not copy them by hand
+- `<skill-dir>/../../scripts/vault.py`: `init`, `lint`, and the other vault commands (shared with `axiom-design:vault-update`, `axiom-design:vault-lint`, and `axiom-design:vault-impact`)
+- `<skill-dir>/../../scripts/find_vault.py`: finds the vault, and checks a folder before its path is saved
+- `<skill-dir>/../../assets/vault/`: the files `init` copies. Do not copy them by hand

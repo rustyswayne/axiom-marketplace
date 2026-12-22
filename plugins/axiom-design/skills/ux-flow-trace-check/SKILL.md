@@ -14,11 +14,11 @@ This skill checks both mechanically, so a reviewer doesn't have to chase wikilin
 
 ## Run it
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/trace_check.py" "<feature folder or its hub note>"
-uv run "../../scripts/trace_check.py" "<folder>" --json     # machine-readable
+uv run "<skill-dir>/../../scripts/trace_check.py" "<feature folder or its hub note>"
+uv run "<skill-dir>/../../scripts/trace_check.py" "<folder>" --json     # machine-readable
 ```
 
 - **Exit code 0** means no errors. Warnings are allowed.
@@ -30,12 +30,12 @@ The script only reads. Fix findings in the notes themselves, where the change ca
 Also run the formatting check on any note you change:
 
 ```bash
-uv run "../../scripts/check_md_format.py" "<folder>"/*.md
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<folder>"/*.md
 ```
 
 Both scripts are in the plugin's shared `scripts/` folder, the same copies `axiom-design:design-docs` and `axiom-design:ux-flow` use.
 
-**Finding the folder:** in a legacy vault, features live at `UX/YYYY-MM-DD-{slug}/`. If the user names a feature loosely ("the supply overview"), list `UX/` and match on the slug. In a schema v2 vault (`find_vault.py` prints `layout: v2`), a UX flow lives in its design's folder, `50-designs/{slug}/`: pass that folder. The script sees the layout from the folder itself, checks only the UX hub (`{slug}.ux`) and the stage notes (`{slug}.ux-N-{name}`), and leaves the design hub, other parts, and the log alone. There, also lint the vault with the plugin's copy of the script (a vault's own `_meta/scripts/vault.py` may be older): `uv run "../../scripts/vault.py" "<vault>" lint`.
+**Finding the folder:** in a legacy vault, features live at `UX/YYYY-MM-DD-{slug}/`. If the user names a feature loosely ("the supply overview"), list `UX/` and match on the slug. In a schema v2 vault (`find_vault.py` prints `layout: v2`), a UX flow lives in its design's folder, `50-designs/{slug}/`: pass that folder. The script sees the layout from the folder itself, checks only the UX hub (`{slug}.ux`) and the stage notes (`{slug}.ux-N-{name}`), and leaves the design hub, other parts, and the log alone. There, also lint the vault with the plugin's copy of the script (a vault's own `_meta/scripts/vault.py` may be older): `uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint`.
 
 ## Read the result
 

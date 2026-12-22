@@ -19,7 +19,7 @@ Create a branch from `main` with a short, descriptive name.
 
 Conventions:
 
-- A skill calls a shared script as `uv run "../../scripts/{script}.py"`, relative to the skill's folder. Only hooks and MCP config use `${CLAUDE_PLUGIN_ROOT}`.
+- A skill calls a shared script as `uv run "<skill-dir>/../../scripts/{script}.py"`, where the agent replaces `<skill-dir>` with the skill's absolute folder. Only hooks and MCP config use `${CLAUDE_PLUGIN_ROOT}`.
 - A skill names another team skill by its namespaced name, such as `axiom-design:design-docs`.
 - Keep prose in US English.
 

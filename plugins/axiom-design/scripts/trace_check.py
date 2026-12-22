@@ -33,7 +33,7 @@ A link's ID is its alias if the alias looks like an ID (``[[x-3-content#Inventor
 is C4), otherwise its heading anchor (``[[x-2-tasks#T1]]`` is T1).
 
 Usage:
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/trace_check.py" <folder-or-hub.md> [--json]
+    uv run "<skill-dir>/../../scripts/trace_check.py" <folder-or-hub.md> [--json]
 
 Exit codes: 0 = no errors (warnings allowed), 1 = errors found, 2 = bad invocation.
 

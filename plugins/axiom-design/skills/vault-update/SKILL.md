@@ -17,10 +17,10 @@ Bring a v2 vault's managed files up to this plugin's version. Project notes are 
 
 ### 1. Find the vault
 
-Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
 
 ```bash
-uv run "../../scripts/find_vault.py"
+uv run "<skill-dir>/../../scripts/find_vault.py"
 ```
 
 When the user names the vault folder, pass it: `find_vault.py --start "<folder>"`.
@@ -33,7 +33,7 @@ When the user names the vault folder, pass it: `find_vault.py --start "<folder>"
 ### 2. Show what would change
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" update --dry-run
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" update --dry-run
 ```
 
 Show the list as it is printed. Then say what each kind of line means for this run:
@@ -50,8 +50,8 @@ Show the list as it is printed. Then say what each kind of line means for this r
 ### 3. Apply, after approval
 
 ```bash
-uv run "../../scripts/vault.py" "<vault>" update
-uv run "../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" update
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
 ```
 
 A new universal term can add an `avoid` word, so lint may now warn about notes that were clean. Report those; fix them with `axiom-design:vault-lint` if the engineer asks.
@@ -83,6 +83,6 @@ List what changed, the schema and plugin version now stamped in `_meta/vault.jso
 
 ## Files in this skill
 
-- `../../scripts/vault.py`: `update` and `lint`; the vault's own copy runs `migrate`
-- `../../scripts/find_vault.py`: finds the vault
-- `../../assets/vault/`: the managed and seed files. To change one, change it in the marketplace repo and open a PR
+- `<skill-dir>/../../scripts/vault.py`: `update` and `lint`; the vault's own copy runs `migrate`
+- `<skill-dir>/../../scripts/find_vault.py`: finds the vault
+- `<skill-dir>/../../assets/vault/`: the managed and seed files. To change one, change it in the marketplace repo and open a PR
