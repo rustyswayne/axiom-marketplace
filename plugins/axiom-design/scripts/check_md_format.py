@@ -12,7 +12,7 @@ paragraph renders as a visible line break rather than a space. Prose wrapped at
 Preview and Reading mode, even though it looks fine in a diff.
 
 Usage:
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" <file.md> [<file.md> ...]
+    uv run "<skill-dir>/../../scripts/check_md_format.py" <file.md> [<file.md> ...]
 
 Exit codes: 0 = clean, 1 = findings reported, 2 = bad invocation.
 

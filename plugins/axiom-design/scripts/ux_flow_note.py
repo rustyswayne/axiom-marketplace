@@ -4,8 +4,8 @@
 # ///
 """Create a UX flow note in a schema v2 vault, from the ux-flow skill's templates.
 
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/ux_flow_note.py" hub --vault "<vault>" --slug supply-overview --title "Supply overview" --area supply
-    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/ux_flow_note.py" 3   --vault "<vault>" --slug supply-overview --title "Supply overview" --area supply
+    uv run "<skill-dir>/../../scripts/ux_flow_note.py" hub --vault "<vault>" --slug supply-overview --title "Supply overview" --area supply
+    uv run "<skill-dir>/../../scripts/ux_flow_note.py" 3   --vault "<vault>" --slug supply-overview --title "Supply overview" --area supply
 
 ``hub`` writes the UX hub, ``1`` to ``6`` write a stage note. In a v2 vault a UX flow lives
 in its design's folder, as parts of that design:

@@ -144,8 +144,10 @@ Link to related designs or ADRs:
 
 Follow the rules in [markdown-formatting.md](markdown-formatting.md): one line per paragraph, list item, and table row; no reflowing of paragraphs you did not change; US English. Run the checker on every vault file you created or edited:
 
+`<skill-dir>` stands for the skill's folder (the one with `SKILL.md`), not this file's folder. Replace it with that folder's absolute path, and do not `cd` there.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "$DESIGN_DOCS_VAULT/Designs/YYYY-MM-DD-{slug}.md"
+uv run "<skill-dir>/../../scripts/check_md_format.py" "$DESIGN_DOCS_VAULT/Designs/YYYY-MM-DD-{slug}.md"
 ```
 
 ## File Naming Conventions
@@ -177,7 +179,7 @@ Example path: `$DESIGN_DOCS_VAULT/Designs/2026-06-11-design-title.md`
 4. Don't worry about perfection — drafts evolve
 5. **Run the formatting check** (see [Markdown Formatting](#markdown-formatting-obsidian)) before reporting the doc as written:
    ```bash
-   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<new doc path>"
+   uv run "<skill-dir>/../../scripts/check_md_format.py" "<new doc path>"
    ```
 
 ### Step 2: Gather Feedback
@@ -269,7 +271,7 @@ The agent will identify the document by name or ask if ambiguous.
 7. **Update the review log** — append a new session block to `{slug}-review-log.md`, or create it from the template below if it doesn't exist yet
 8. **Run the formatting check** on the design doc and every companion file touched (see [Markdown Formatting](#markdown-formatting-obsidian)). Revised paragraphs must stay one-line; do not reflow the paragraphs you didn't touch:
    ```bash
-   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<design doc>" "<review log>" "<snippets>"
+   uv run "<skill-dir>/../../scripts/check_md_format.py" "<design doc>" "<review log>" "<snippets>"
    ```
 9. **Report** to the user: how many comments were processed and a brief summary of each change
 

@@ -29,9 +29,11 @@ A UX flow lives in its design's folder, as parts of that design:
 
 ## Create a note: render it, never copy a template
 
+`<skill-dir>` stands for the skill's folder (the one with `SKILL.md`), not this file's folder. Replace it with that folder's absolute path, and do not `cd` there.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/ux_flow_note.py" hub --vault "<vault>" --slug {slug} --title "Feature title" --area {area}
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/ux_flow_note.py" 3   --vault "<vault>" --slug {slug} --title "Feature title" --area {area}
+uv run "<skill-dir>/../../scripts/ux_flow_note.py" hub --vault "<vault>" --slug {slug} --title "Feature title" --area {area}
+uv run "<skill-dir>/../../scripts/ux_flow_note.py" 3   --vault "<vault>" --slug {slug} --title "Feature title" --area {area}
 ```
 
 `hub` writes the UX hub; `1` to `6` write a stage note. `--area` is one of the areas in `<vault>/_meta/vault.json`. The script takes the same template the legacy layout uses and writes it with v2 properties and names, so every section and placeholder is there to fill in.
@@ -97,10 +99,10 @@ History is one row in the design's log for each gate change, with no copy of old
 
 Each principle is its own note in `40-principles/`, with `domain: ux`. There is no product-wide principles note and there are no `P1`, `P2` numbers.
 
-- **Find them:** `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" index --type principle`.
+- **Find them:** `uv run "<skill-dir>/../../scripts/vault.py" "<vault>" index --type principle`.
 - **Cite one by name** in the reason for a cut, for example `[[show-less-first]]`, and add it to the note's `implements`.
 - **Adopted** means the principle's status is `accepted` or `done`. `draft` or `proposed` is a candidate: say so, because a cut that rests on it rests on a draft. `dropped` or `superseded` is retired and cannot carry a cut.
-- **Proposing a candidate** means a new note from `${CLAUDE_PLUGIN_ROOT}/assets/vault/managed/_meta/templates/principle.md` with `status: proposed`. Show it and ask first. Never set a principle to `accepted` yourself: the team adopts principles together.
+- **Proposing a candidate** means a new note from `<skill-dir>/../../assets/vault/managed/_meta/templates/principle.md` with `status: proposed`. Show it and ask first. Never set a principle to `accepted` yourself: the team adopts principles together.
 
 ## Handoff
 
@@ -109,9 +111,9 @@ There is no `_ux/` companion note. The brief's Handoff section holds the Claude 
 ## Checks
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/trace_check.py" "<vault>/50-designs/{slug}"
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" lint
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<vault>/50-designs/{slug}/{slug}.ux"*.md
+uv run "<skill-dir>/../../scripts/trace_check.py" "<vault>/50-designs/{slug}"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<vault>/50-designs/{slug}/{slug}.ux"*.md
 ```
 
 In a design folder the trace check looks only at the UX hub and the stage notes; the design hub, other parts, and the log are not part of the trace. On top of its usual findings it reports a status tag, a `**Status:**` line, a status that is not lowercase, and a principle cited by number as errors. Fix every trace error and every lint error before proposing, and paste the trace summary into the UX hub's Trace check section with the date.

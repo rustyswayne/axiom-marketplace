@@ -9,9 +9,11 @@ A merged change is not finished. The close finishes it: the notes it names say w
 
 ## 1. Find the vault, and read the rules
 
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py"
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" schema
+uv run "<skill-dir>/../../scripts/find_vault.py"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema
 ```
 
 - It must print `layout: v2`, and the schema must list `release`. A vault on an older schema needs `axiom-design:vault-update` first: say so and stop.
@@ -25,7 +27,7 @@ Steps 1 to 5. The draft sits in the change note. Redo it for whatever a review r
 1. **Check.** List what to re-read:
 
    ```bash
-   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" close <change> --check
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close <change> --check
    ```
 
    A `closed since` line means another change closed against the same note after this one began. Read that note as it reads now before you draft. An `alters | no note named` line means the change names nothing: ask which notes it altered. "None" is an answer; then the Delta says "None." and there is nothing to update.
@@ -44,7 +46,7 @@ Answer and draft on what will merge, not on what was planned. A deferred item ap
 Steps 6 and 7. Find what waits:
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" close --pending
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close --pending
 ```
 
 For each line, check its branch or PR in git and ADO. Report the ones already merged.
@@ -52,7 +54,7 @@ For each line, check its branch or PR in git and ADO. Report the ones already me
 6. **Write each note the change names.** Open it as it reads now, and apply the Delta to that text. Never paste a draft written before another close changed it. On a capability part, set `verified` to today; other notes have no `verified`. A change that names none skips to the release note. Then write the release note, which goes beside the change in its folder:
 
    ```bash
-   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" close <change> --release
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close <change> --release
    ```
 
 7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved, read from ADO). Completing the PR moves the story to `Resolved`; a person moves it to `Closed`. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
@@ -76,8 +78,8 @@ It has `closes_by: approval` and no PR. The owner of each note it names approves
 ## 6. Check before you report
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" lint
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<each note you wrote>"
+uv run "<skill-dir>/../../scripts/vault.py" "<vault>" lint
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you wrote>"
 ```
 
 Report the notes updated, the release note, any revision made after the merge with who confirmed it, and anything still waiting for an owner.

@@ -15,8 +15,10 @@ These docs are read in Obsidian, not in a diff viewer. Obsidian ships with **"St
 
 **Check it before you finish.** Run the bundled checker on every vault file you created or edited:
 
+`<skill-dir>` stands for the skill's folder (the one with `SKILL.md`), not this file's folder. Replace it with that folder's absolute path, and do not `cd` there.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<each note you created or edited>"
+uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you created or edited>"
 ```
 
 Exit `0` = clean, `1` = findings printed (file:line-range plus a preview), `2` = bad invocation.

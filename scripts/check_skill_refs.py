@@ -127,7 +127,7 @@ def cross_ref_problems(text: str, skills: dict[str, set[str]], own_skill: str | 
 
         if REPO_SKILLS_PATH_RE.search(line):
             found.append((n, "repo path '.claude/skills/...' does not exist in an installed plugin; "
-                             "name the skill as 'plugin:skill' or use ${CLAUDE_PLUGIN_ROOT}"))
+                             "name the skill as 'plugin:skill' or use a path relative to the skill's folder"))
     return found
 
 

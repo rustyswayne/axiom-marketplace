@@ -92,5 +92,7 @@ Report what you changed in a few lines: what you cut, what you moved up, and any
 
 ## Files in this plugin
 
-- `${CLAUDE_PLUGIN_ROOT}/assets/comms-rules.md`: the short form of the rules that the session hook adds to every session
-- `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` and `${CLAUDE_PLUGIN_ROOT}/scripts/comms_context.py`: the hook. Set `AXIOM_COMMS=off` in the environment to turn it off
+`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
+
+- `<skill-dir>/../../assets/comms-rules.md`: the short form of the rules that the session hook adds to every session
+- `<skill-dir>/../../hooks/hooks.json` and `<skill-dir>/../../scripts/comms_context.py`: the hook. Set `AXIOM_COMMS=off` in the environment to turn it off

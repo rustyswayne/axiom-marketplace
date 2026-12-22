@@ -4,11 +4,19 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-ado
 
+### 1.5.1 — 2026-12-22
+
+- `story-author` calls its script as `<skill-dir>/scripts/...`, which the agent replaces with the skill's folder. It no longer relies on a variable only Claude Code fills in, and the command cannot run a solution repo's script by mistake.
+
 ### 1.5.0 — 2026-12-22
 
 - First release in the `axiom` marketplace.
 
 ## axiom-comms
+
+### 1.1.2 — 2026-12-22
+
+- The `comms` skill lists its files by relative path. The session hook is unchanged.
 
 ### 1.1.1 — 2026-12-22
 
@@ -21,6 +29,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 1.13.2 — 2026-12-22
+
+- Skills call the shared `scripts/` and `assets/` as `<skill-dir>/../../...`, which the agent replaces with the skill's folder. They no longer rely on a variable only Claude Code fills in, and a command cannot resolve against the working folder.
 
 ### 1.13.1 — 2026-12-22
 
