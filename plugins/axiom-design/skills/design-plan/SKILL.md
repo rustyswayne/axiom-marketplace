@@ -17,8 +17,10 @@ Write the implementation plan for a design as its own note: `50-designs/{slug}/{
 
 ## 1. Find the vault and the design
 
+Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
+uv run "../../scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
 ```
 
 - **`layout: v2`:** carry on. `<vault>` is the `vault:` folder.
@@ -33,7 +35,7 @@ The design should be `accepted`. A plan for a design that is still `proposed` is
 1. The design's summaries and TL;DRs, in one call:
 
    ```bash
-   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" brief --note "{slug},{slug}.{part},..." --level 1
+   uv run "../../scripts/vault.py" "<vault>" brief --note "{slug},{slug}.{part},..." --level 1
    ```
 
 2. Each part's `## Acceptance` section, and the requirements the hub lists under `implements`. These are what the features must cover.
@@ -58,7 +60,7 @@ If the design needs more than one such unit, it is an epic. List the features in
 
 ## 5. Write the plan
 
-Use the template `${CLAUDE_PLUGIN_ROOT}/assets/vault/managed/_meta/templates/plan.md`. The note is a part: `parent` links the design hub, and its name is `{slug}.plan`.
+Use the template `../../assets/vault/managed/_meta/templates/plan.md`. The note is a part: `parent` links the design hub, and its name is `{slug}.plan`.
 
 For each feature, a `## F1` section with these fields, each on one line:
 
@@ -80,9 +82,9 @@ The plan holds no dates, no estimates, and no progress. ADO holds the state of t
 ## 6. Check it
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/plan_check.py" "<vault>/50-designs/{slug}/{slug}.plan.md"
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" lint
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<vault>/50-designs/{slug}/{slug}.plan.md"
+uv run "../../scripts/plan_check.py" "<vault>/50-designs/{slug}/{slug}.plan.md"
+uv run "../../scripts/vault.py" "<vault>" lint
+uv run "../../scripts/check_md_format.py" "<vault>/50-designs/{slug}/{slug}.plan.md"
 ```
 
 `plan_check.py` exits 1 on an error: a missing field, a feature with no tasks, a task that names no files or no test or serves nothing, or a feature that depends on a later one. It warns when a design part with acceptance criteria, or a requirement the design implements, is covered by no feature. Fix every error. For each warning, either cover the item or put it in a feature's **Out of scope** with the reason.
@@ -111,6 +113,6 @@ Then write each work item's ID into the plan's Features table and the plan's `ad
 ## Files in this skill
 
 - `references/scoping.md`: how to tell one feature from an epic, ways to split, and how to write scope and tasks
-- `${CLAUDE_PLUGIN_ROOT}/scripts/plan_check.py`: the structure check for a plan note
-- `${CLAUDE_PLUGIN_ROOT}/assets/vault/managed/_meta/templates/plan.md`: the plan template
-- `${CLAUDE_PLUGIN_ROOT}/scripts/vault.py`, `find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills
+- `../../scripts/plan_check.py`: the structure check for a plan note
+- `../../assets/vault/managed/_meta/templates/plan.md`: the plan template
+- `../../scripts/vault.py`, `find_vault.py`, `check_md_format.py`: shared with the other `axiom-design` skills

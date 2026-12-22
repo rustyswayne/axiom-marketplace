@@ -129,8 +129,10 @@ Build a JSON spec with one or more `operations` and pass it with `--input` (or o
 
 Then run it from the repo root, so `.teamwork/project.json` and `.env` are found:
 
+`scripts/` is in this skill's own folder. Call the script by its absolute path, and do not `cd` into the skill.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/skills/story-author/scripts/wit_write.py" --input spec.json
+uv run "scripts/wit_write.py" --input spec.json
 ```
 
 | Spec key | Maps to | Notes |

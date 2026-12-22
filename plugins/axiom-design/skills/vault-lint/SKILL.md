@@ -9,9 +9,11 @@ Run the schema check on a v2 vault, fix what is mechanical, and report what need
 
 ## Run it
 
+Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py"
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" lint
+uv run "../../scripts/find_vault.py"
+uv run "../../scripts/vault.py" "<vault>" lint
 ```
 
 - When the user names the vault folder, pass it: `find_vault.py --start "<folder>"`.
@@ -95,7 +97,7 @@ Each has one right answer. Show the change in your report.
 Lint checks each note alone. The stale report checks how notes stand against each other: a status that looks wrong given the notes around it. Run it when asked to tidy the vault, or after a batch of work merges.
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" stale
+uv run "../../scripts/vault.py" "<vault>" stale
 ```
 
 Each line is `note | type | status | check | reason | edited N days ago`. The command changes nothing. The age is when the file last changed on this machine, so a fresh clone or sync resets it: use it to sort, never as the note's history. One line may follow the findings: `N note(s) have no schema stamp`. The notes were made before templates were stamped; propose `axiom-design:vault-update`, whose migrate step stamps them.
@@ -129,11 +131,11 @@ Check what depends on it with `axiom-design:vault-impact` when the fix changes i
 Then run the formatting check on every note you changed:
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<each changed note>"
+uv run "../../scripts/check_md_format.py" "<each changed note>"
 ```
 
 ## Files in this skill
 
-- `${CLAUDE_PLUGIN_ROOT}/scripts/vault.py`: `lint` (shared with the other vault skills)
-- `${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py`: finds the vault
-- `${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py`: the Markdown formatting check (shared with `axiom-design:design-docs`)
+- `../../scripts/vault.py`: `lint` (shared with the other vault skills)
+- `../../scripts/find_vault.py`: finds the vault
+- `../../scripts/check_md_format.py`: the Markdown formatting check (shared with `axiom-design:design-docs`)

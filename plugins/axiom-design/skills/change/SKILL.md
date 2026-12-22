@@ -9,9 +9,11 @@ A change is the tasks that merge as one pull request. It says what will differ a
 
 ## 1. Find the vault, and read the rules
 
+Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py"
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" schema
+uv run "../../scripts/find_vault.py"
+uv run "../../scripts/vault.py" "<vault>" schema
 ```
 
 - It must print `layout: v2`, and the schema must list `change` in `55-changes/` and `task`. A vault on an older schema needs `axiom-design:vault-update` first: say so and stop.
@@ -92,7 +94,7 @@ When the change's status moves (to `ready`, `in-progress`, or `dropped`), write 
 1. **Say where it stands** at the start of a session and after each commit:
 
    ```bash
-   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" tasks <change>
+   uv run "../../scripts/vault.py" "<vault>" tasks <change>
    ```
 
    Repeat its first line to the person, with its "Can start" list. After context is lost, this is how you find your place.
@@ -111,8 +113,8 @@ When the change's status moves (to `ready`, `in-progress`, or `dropped`), write 
 ## 8. Check before you report
 
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/vault.py" "<vault>" lint
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/check_md_format.py" "<each note you wrote>"
+uv run "../../scripts/vault.py" "<vault>" lint
+uv run "../../scripts/check_md_format.py" "<each note you wrote>"
 ```
 
 Report the notes written, the one line from `vault.py tasks`, and any task added since the plan with its origin.

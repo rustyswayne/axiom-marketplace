@@ -9,8 +9,10 @@ Write a brief for one audience from the layers every note in a v2 vault already 
 
 ## 1. Find the vault
 
+Paths that start with `../../` are relative to this skill's folder. Call scripts by their absolute path from the current working folder, and do not `cd` into the skill.
+
 ```bash
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
+uv run "../../scripts/find_vault.py"   # add --start "<folder>" when the user names the vault folder
 ```
 
 It must print `layout: v2`. A legacy vault has no summaries or TL;DRs to build from; say so and stop. On exit 3 or 4, offer `axiom-design:vault-init`. Exit 2 means `.teamwork/project.json` has a `vault` entry that cannot be used: show the message, and keep only `name` (and `setting`) there.
@@ -32,7 +34,7 @@ The scope is the whole project, one design (its hub and parts), or one area (a t
 ## 3. Read only the layers the audience needs
 
 ```bash
-V="${CLAUDE_PLUGIN_ROOT}/scripts/vault.py"
+V="../../scripts/vault.py"
 uv run "$V" "<vault>" brief --type project,design,decision          # summaries only
 uv run "$V" "<vault>" brief --type risk                             # each risk's line shows its likelihood and impact
 uv run "$V" "<vault>" brief --type design,requirement,change,risk --level 1   # summaries and TL;DRs
@@ -75,5 +77,5 @@ Change nothing in the vault. If the brief shows a note is out of date, say so an
 
 ## Files in this skill
 
-- `${CLAUDE_PLUGIN_ROOT}/scripts/vault.py`: `brief` and `index` (shared with the other vault skills)
-- `${CLAUDE_PLUGIN_ROOT}/scripts/find_vault.py`: finds the vault
+- `../../scripts/vault.py`: `brief` and `index` (shared with the other vault skills)
+- `../../scripts/find_vault.py`: finds the vault
