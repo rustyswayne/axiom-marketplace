@@ -1,0 +1,78 @@
+filters:
+  and:
+    - file.inFolder("UX")
+properties:
+  stage:
+    displayName: Stage
+  stage_name:
+    displayName: Name
+  status:
+    displayName: Status
+  primary_role:
+    displayName: Primary role
+  approved_by:
+    displayName: Approved by
+  approved_on:
+    displayName: Approved on
+  umbrella:
+    displayName: Feature
+  current_stage:
+    displayName: Current stage
+views:
+  - type: table
+    name: Features
+    filters:
+      and:
+        - file.hasTag("type/ux-flow-hub")
+    order:
+      - file.name
+      - status
+      - current_stage
+      - primary_role
+  - type: table
+    name: Waiting at a gate
+    filters:
+      and:
+        - file.hasTag("type/ux-flow-stage")
+        - status == "Proposed"
+    order:
+      - file.name
+      - umbrella
+      - stage
+      - stage_name
+      - status
+  - type: table
+    name: All stages
+    filters:
+      and:
+        - file.hasTag("type/ux-flow-stage")
+    groupBy:
+      property: umbrella
+      direction: ASC
+    order:
+      - file.name
+      - stage
+      - stage_name
+      - status
+      - primary_role
+      - approved_by
+      - approved_on
+    sort:
+      - property: stage
+        direction: ASC
+  - type: table
+    name: This feature
+    filters:
+      and:
+        - file.hasTag("type/ux-flow-stage")
+        - file.inFolder(this.file.folder)
+    order:
+      - file.name
+      - stage
+      - stage_name
+      - status
+      - approved_by
+      - approved_on
+    sort:
+      - property: stage
+        direction: ASC

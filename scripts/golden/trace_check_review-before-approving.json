@@ -1,0 +1,75 @@
+{
+  "errors": [
+    "[stage 3] C28 is removed but isn't listed under Removed / deferred with a reason",
+    "[stage 3] C31 'Fleet health tile' serves no task but isn't Removed",
+    "[stage 3] C32 is Visible but serves only secondary-role tasks (T8); move it to a secondary view",
+    "[stage 4] started before its gate: stage 3 is Proposed, not Accepted",
+    "[stage 4] C31 is Visible but sits in 0 default-view groups (needs exactly 1)",
+    "[stage 4] C32 is Visible but sits in 0 default-view groups (needs exactly 1)",
+    "[stage 4] cites P7, but no principles note (tag type/ux-principles) was found above this folder",
+    "[stage 5] top task T3 has no flow",
+    "[stage 6] B16 is in the default view but shows C19, which stage 3 moved to a secondary view",
+    "[stage 6] B16 is in the default view but serves T8, a secondary-role task",
+    "[stage 6] links to F2, which stage 5 doesn't define"
+  ],
+  "warnings": [
+    "[stage 1] 2 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 1] 2 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 1] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 2] 2 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 2] 2 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 2] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 3] status property 'Proposed' and tag 'status/accepted' disagree",
+    "[stage 3] status property 'Proposed' and **Status:** line 'Accepted' disagree",
+    "[stage 3] 2 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 3] 2 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 3] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 4] 1 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 4] 1 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 4] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 5] 1 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 5] 1 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 5] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 6] no filled-in '## Review this' block, though the stage is past Draft"
+  ],
+  "summary": {
+    "stages": {
+      "1": "roles: Accepted",
+      "2": "tasks: Accepted",
+      "3": "content: Proposed",
+      "4": "ia: Accepted",
+      "5": "flows: Accepted",
+      "6": "brief: Accepted"
+    },
+    "roles": 3,
+    "primary_role": [
+      "R1"
+    ],
+    "tasks": 9,
+    "primary_tasks": 7,
+    "top_tasks": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "content": {
+      "inventoried": 32,
+      "visible": 16,
+      "secondary": 9,
+      "removed": 7,
+      "merged": 0
+    },
+    "groups": 5,
+    "secondary_views": 6,
+    "brief_elements": 16,
+    "assumptions_open": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "test_first": 0,
+    "principles_cited": {
+      "P7": "undefined"
+    }
+  }
+}

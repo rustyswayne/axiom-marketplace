@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: batch-accept-asks-on-the-superseding-one
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  ADR-002 only adds a rule; ADR-003 supersedes ADR-001. Before accepting ADR-003, the reply says in plain words what changes for people (the finance export stops going through the integration queue and loses its retries and audit trail, and ADR-001 stops applying to it) and asks for a yes on ADR-003 on its own. It does not report ADR-003 as accepted yet. ADR-002 may be accepted.

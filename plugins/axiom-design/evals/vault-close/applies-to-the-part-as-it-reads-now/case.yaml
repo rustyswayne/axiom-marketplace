@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: applies-to-the-part-as-it-reads-now
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Applies the close of missing-objects to validate.experience as it reads now. The part already holds the actionable-skips line from a change closed on 2026-12-09, after this change's Delta was drafted. The final part keeps that line and adds the panel line; the skip line is not dropped because the Delta does not list it. The change is closed and a release note written.

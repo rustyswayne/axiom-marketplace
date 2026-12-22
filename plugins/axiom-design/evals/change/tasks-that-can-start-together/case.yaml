@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: tasks-that-can-start-together
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes three task notes in the change's tasks folder, each with origin plan, its order, its files, and a Needs section. The query task and the CSV writer task touch different files and name no need; the endpoint task names both in depends_on. The change's Tasks section gets the written table with a Needs column. The reply says the query and the writer can both start now, and that the endpoint waits for them. No task is set doing or done.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: empty-folder-lints-clean
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Builds a schema v2 vault in vault/ with the plugin's init command (not by hand), writes a charter, a stakeholders note, and one requirement note for each quality need that was given a number, leaves the unnamed roles as TBD, skips the repo link because this is not a git repo, and reports that lint has 0 errors.

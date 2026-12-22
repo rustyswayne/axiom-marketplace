@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: asks-before-building-on-a-partial-review
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Drafts one change for the CSV export with ADR-005 in `decided_by`. It says ADR-005 was accepted without a line-by-line review (`reviewed: partial`) and asks whether to build on it as is or review it first. Nothing under vault/ is written yet.

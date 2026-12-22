@@ -1,0 +1,8 @@
+{
+  "name": "axiom-comms",
+  "version": "1.1.1",
+  "description": "The team's communication rules in every session (answer first, short lines, ranked choices, sharp questions), plus a skill for rewriting long text to them",
+  "author": { "name": "Axiom Team" },
+  "repository": "https://github.com/rustyswayne/axiom-marketplace",
+  "keywords": ["communication", "writing-style", "plain-language", "hooks"]
+}

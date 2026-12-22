@@ -1,0 +1,30 @@
+{
+  "organization": "<organization from the origin remote>",
+  "projects": [
+    {
+      "name": "<project from the origin remote>",
+      "guid": "<project GUID>",
+      "team": "<team name>",
+      "areaPath": "<the team's default area path>",
+      "default": true,
+      "repositories": [
+        {
+          "name": "<repo from the origin remote>",
+          "guid": "<repository GUID>",
+          "default": true,
+          "branchPattern": "{story-id}-{slug}"
+        }
+      ],
+      "boards": [
+        {
+          "name": "<board name, usually the team name>",
+          "default": true,
+          "columnField": "<board column field, for example WEF_..._Kanban.Column>",
+          "columns": {
+            "inProgress": "In Progress"
+          }
+        }
+      ]
+    }
+  ]
+}

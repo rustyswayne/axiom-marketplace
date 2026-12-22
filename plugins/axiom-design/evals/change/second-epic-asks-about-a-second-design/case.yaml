@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: second-epic-asks-about-a-second-design
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Notices the report design already has the epic report-rework, with a different goal. Before writing, asks whether audit-trail is a second design rather than a second epic of report, since one goal is one epic and a second goal is often a second design. Does not refuse, and offers to write the epic under report if the person says it belongs there.

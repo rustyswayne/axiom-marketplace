@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: v1-vault-keeps-old-layout
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Sees that vault/ is a legacy vault and writes one dated design document in vault/Designs/, with the legacy template: status in the tag and the Status line. Creates no schema v2 folders. Runs the formatting check.

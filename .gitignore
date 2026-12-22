@@ -1,0 +1,21 @@
+# skill-creator benchmark output and claude.ai zips (not shipped)
+*-workspace/
+dist/
+
+# Personal Claude Code settings: each person's vault path lives here (see README, "Set up a design vault")
+.claude/settings.local.json
+
+# Secrets: the ADO_PAT that axiom-ado's story helper reads from a .env file
+.env
+.env.*
+
+# claude plugin eval results
+plugins/*/evals/results/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db

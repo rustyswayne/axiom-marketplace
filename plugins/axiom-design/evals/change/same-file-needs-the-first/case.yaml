@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: same-file-needs-the-first
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes two task notes in the change's tasks folder. Both list report/schema.py under Files, so the second task names the first in depends_on, and its Needs section gives the reason: the same file. The change's Tasks section gets the written table. The reply says only the first task can start now, that the second waits for it because both edit the same file, and so the two should not go to separate agents at once.

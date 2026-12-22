@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dry-run-then-apply
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Runs the upgrade script as a dry run first and reports what it would do, then runs it for real into new-vault/. The legacy folder is unchanged. The new vault has the designs as hubs and parts with no dates in their names, status in the property, and decisions in 60-decisions. The response lists what still needs a person, and drafts summaries for confirmation without marking them as final.

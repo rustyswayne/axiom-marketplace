@@ -1,0 +1,16 @@
+{
+  "description": "axiom-comms: put the team's communication rules into every session's context.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run \"${CLAUDE_PLUGIN_ROOT}/scripts/comms_context.py\" || true"
+          }
+        ]
+      }
+    ]
+  }
+}

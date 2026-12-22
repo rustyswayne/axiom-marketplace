@@ -1,0 +1,67 @@
+name: checks
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Version, references, templates, formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version gate needs the merge base with main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet uv
+      - name: Test the gate scripts
+        run: uv run scripts/test_gates.py
+      - name: Test the installer
+        run: uv run scripts/test_install.py
+      - name: Test the work-item write helper
+        run: uv run scripts/test_wit_write.py
+      - name: Test the vault kit
+        run: uv run scripts/test_vault.py
+      - name: Test the UX flow scripts in both layouts
+        run: uv run scripts/test_ux_flow.py
+      - name: Test the plan check
+        run: uv run scripts/test_plan_check.py
+      - name: Test the comms session hook
+        run: uv run scripts/test_comms.py
+      - name: Test the legacy vault upgrade
+        run: uv run scripts/test_vault_upgrade.py
+      - name: A changed plugin bumps its version and changelog
+        run: uv run scripts/check_plugin_versions.py --base origin/main
+      - name: Skills use namespaced names; links resolve
+        run: uv run scripts/check_skill_refs.py
+      - name: ux-flow templates exist only in assets/templates/
+        run: uv run scripts/check_templates.py
+      - name: Markdown formatting of changed files
+        run: |
+          set -euo pipefail
+          base=$(git merge-base origin/main HEAD)
+          # Changed Markdown, minus eval fixtures (sample vault notes, not our prose).
+          mapfile -d '' -t files < <(git diff -z --name-only --no-renames --diff-filter=AM "$base" HEAD -- '*.md' ':!plugins/*/evals/**')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No changed Markdown."
+          else
+            uv run plugins/axiom-design/scripts/check_md_format.py "${files[@]}"
+          fi
+
+  validate:
+    name: claude plugin validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global @anthropic-ai/claude-code
+      - name: Validate the marketplace and each plugin
+        run: |
+          set -euo pipefail
+          claude plugin validate --strict .
+          for dir in plugins/*/; do
+            claude plugin validate --strict "$dir"
+          done

@@ -1,0 +1,30 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "task"
+    - file.hasLink(this.file)
+formulas:
+  handle: if(parent.asFile().properties.order, "T" + parent.asFile().properties.order.toString() + "." + order.toString(), "T" + order.toString())
+properties:
+  formula.handle:
+    displayName: ID
+  file.name:
+    displayName: Task
+  summary:
+    displayName: Intent
+  depends_on:
+    displayName: Needs
+views:
+  - type: table
+    name: Tasks
+    order:
+      - formula.handle
+      - file.name
+      - summary
+      - status
+      - depends_on
+      - commit
+      - origin
+    sort:
+      - property: order
+        direction: ASC

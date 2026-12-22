@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "2.1.0",
+  "project": "records-search",
+  "areas": ["search", "audit"],
+  "roles": ["architect", "developer"]
+}

@@ -1,0 +1,49 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "change"
+properties:
+  merged_by:
+    displayName: Merged by
+  close_draft:
+    displayName: Draft close
+  pr:
+    displayName: PR
+views:
+  - type: table
+    name: Merged, not closed
+    filters:
+      and:
+        - status == "in-progress"
+        - "!merged_by.isEmpty()"
+    order:
+      - file.name
+      - owner
+      - pr
+      - merged_by
+      - summary
+  - type: table
+    name: Draft owed
+    filters:
+      and:
+        - close_draft == "owed"
+        - status != "closed"
+    order:
+      - file.name
+      - status
+      - owner
+      - pr
+      - summary
+  - type: table
+    name: Not closed
+    filters:
+      and:
+        - status != "closed"
+        - status != "dropped"
+    order:
+      - file.name
+      - status
+      - pr
+      - merged_by
+      - close_draft
+      - summary

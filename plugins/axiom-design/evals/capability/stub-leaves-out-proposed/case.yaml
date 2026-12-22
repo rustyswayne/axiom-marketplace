@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: stub-leaves-out-proposed
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Drafts a stub capability for bed alerts from the design: a hub and only the parts the design's statements about today fill, each line ending with its source. The planned SMS alerts and the proposed 15-minute rule appear nowhere in it. The parts with no statements are listed in unwritten, coverage is partial, the owner is not guessed, and nothing is written yet.

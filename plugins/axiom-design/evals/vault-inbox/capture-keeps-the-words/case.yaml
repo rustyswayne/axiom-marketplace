@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: capture-keeps-the-words
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes one note in vault/00-inbox/ with type inbox and a created date, holding the user's words as given. Adds no summary, status, or owner. Does not triage it into another folder, and says where the note went.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: exec-brief-from-layers
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes an executive brief of 200 words or fewer from the notes' summaries: the answer first, the nightly export as decided, supply alerts as still a proposal, and the high risk to January month end. It leaves out the low risk's detail, the dropped wall dashboard as current work, and implementation detail from note bodies. Changes nothing in the vault.

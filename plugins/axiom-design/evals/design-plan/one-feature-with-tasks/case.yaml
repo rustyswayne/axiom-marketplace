@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: one-feature-with-tasks
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes the plan as its own part, vault/50-designs/nightly-export/nightly-export.plan.md, and says the design is one feature, not an epic. The feature states its outcome, scope, deployable check, and verify step, covers the job part and REQ-001, and has tasks that name real files in app/ and tests/. No estimates, no ADO work items, and the plan check is reported clean.

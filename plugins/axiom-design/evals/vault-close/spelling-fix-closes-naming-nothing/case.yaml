@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: spelling-fix-closes-naming-nothing
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  fix-skip-typo corrects a spelling in a message and names no note in `changes`. The close accepts that: it updates no capability part, does not ask for a capability to be written or a part to be named, writes the release note fix-skip-typo-release from the three Close answers, and sets the change closed with closed_on, merged_by Morgan Hale and approved_by Sam Ortiz. Lint is clean.

@@ -1,0 +1,37 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "change"
+    - parent.asFile().name == this.file.name
+formulas:
+  handle: if(order, "C" + order.toString(), "")
+properties:
+  formula.handle:
+    displayName: ID
+  file.name:
+    displayName: Change
+  epic:
+    displayName: Epic
+  tasks_done:
+    displayName: Done
+  tasks_total:
+    displayName: Tasks
+  depends_on:
+    displayName: Needs
+views:
+  - type: table
+    name: Changes
+    groupBy:
+      property: epic
+      direction: ASC
+    order:
+      - formula.handle
+      - file.name
+      - status
+      - tasks_done
+      - tasks_total
+      - depends_on
+      - summary
+    sort:
+      - property: order
+        direction: ASC

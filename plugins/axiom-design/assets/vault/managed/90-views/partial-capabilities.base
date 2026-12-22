@@ -1,0 +1,15 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "capability"
+    - coverage == "partial"
+    - status != "retired"
+views:
+  - type: table
+    name: Partial
+    order:
+      - file.name
+      - unwritten
+      - owner
+      - status
+      - summary

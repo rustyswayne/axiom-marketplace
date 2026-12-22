@@ -1,0 +1,60 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "task"
+properties:
+  parent:
+    displayName: Change
+  order:
+    displayName: Order
+  origin:
+    displayName: Origin
+  commit:
+    displayName: Commit
+views:
+  - type: kanban
+    name: Board
+    filters:
+      and:
+        - status != "dropped"
+        - status != "deferred"
+        - status != "done"
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - todo
+      - doing
+    order:
+      - file.name
+      - parent
+      - order
+      - origin
+    sort:
+      - property: order
+        direction: ASC
+  - type: table
+    name: By change
+    groupBy:
+      property: parent
+      direction: ASC
+    order:
+      - order
+      - file.name
+      - status
+      - commit
+      - origin
+      - summary
+    sort:
+      - property: order
+        direction: ASC
+  - type: table
+    name: All
+    order:
+      - file.name
+      - parent
+      - order
+      - status
+      - commit
+      - origin
+      - summary

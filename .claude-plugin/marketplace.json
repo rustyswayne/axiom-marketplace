@@ -1,0 +1,33 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "axiom",
+  "description": "Axiom team Claude Code skills, agents, and commands",
+  "owner": { "name": "Axiom Team" },
+  "plugins": [
+    {
+      "name": "axiom-design",
+      "source": "./plugins/axiom-design",
+      "description": "Design docs and the staged UX flow in the design-docs vault, with format and traceability checks"
+    },
+    {
+      "name": "axiom-engineering",
+      "source": "./plugins/axiom-engineering",
+      "description": "Code review, git workflow, and Python quality standards"
+    },
+    {
+      "name": "axiom-ado",
+      "source": "./plugins/axiom-ado",
+      "description": "Azure DevOps boards, PRs, branching, and work-item authoring, plus init-solution to set up a repo's .teamwork settings"
+    },
+    {
+      "name": "axiom-databricks",
+      "source": "./plugins/axiom-databricks",
+      "description": "Solution-specific Databricks query rules that the official databricks plugin does not cover"
+    },
+    {
+      "name": "axiom-comms",
+      "source": "./plugins/axiom-comms",
+      "description": "The team's communication rules in every session, plus a skill for rewriting long text to them"
+    }
+  ]
+}

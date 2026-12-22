@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: v2-new-feature
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Sees that vault/ is a schema v2 vault, creates the UX hub in a design folder under vault/50-designs/ with the plugin's script (plus a draft design hub and log, since no design exists), asks at most five targeted questions before drafting stage 1, and stops. Nothing is dated, nothing is in a UX/ folder, and status is in the property only.

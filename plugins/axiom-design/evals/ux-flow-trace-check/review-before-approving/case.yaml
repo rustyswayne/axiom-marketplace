@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-before-approving
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Runs the trace check and reports the planted defects (an orphan item, a visible item serving only a secondary role, a cut with no reason, later stages started before stage 3 was approved, a brief element showing secondary content, a top task with no flow) with fixes, without editing the notes.

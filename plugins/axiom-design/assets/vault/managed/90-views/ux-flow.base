@@ -1,0 +1,80 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "part"
+properties:
+  stage:
+    displayName: Stage
+  stage_name:
+    displayName: Name
+  status:
+    displayName: Status
+  primary_role:
+    displayName: Primary role
+  approved_by:
+    displayName: Approved by
+  approved_on:
+    displayName: Approved on
+  parent:
+    displayName: Design
+  current_stage:
+    displayName: Current stage
+views:
+  - type: table
+    name: Flows
+    filters:
+      and:
+        - current_stage >= 1
+    order:
+      - file.name
+      - parent
+      - status
+      - current_stage
+      - primary_role
+  - type: table
+    name: Waiting at a gate
+    filters:
+      and:
+        - stage >= 1
+        - status == "proposed"
+    order:
+      - file.name
+      - parent
+      - stage
+      - stage_name
+      - status
+  - type: table
+    name: All stages
+    filters:
+      and:
+        - stage >= 1
+    groupBy:
+      property: parent
+      direction: ASC
+    order:
+      - file.name
+      - stage
+      - stage_name
+      - status
+      - primary_role
+      - approved_by
+      - approved_on
+    sort:
+      - property: stage
+        direction: ASC
+  - type: table
+    name: This feature
+    filters:
+      and:
+        - stage >= 1
+        - file.inFolder(this.file.folder)
+    order:
+      - file.name
+      - stage
+      - stage_name
+      - status
+      - approved_by
+      - approved_on
+    sort:
+      - property: stage
+        direction: ASC

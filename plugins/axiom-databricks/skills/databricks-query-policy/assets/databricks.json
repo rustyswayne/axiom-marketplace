@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "<the team's name for the environment, for example dev>": {
+      "host": "<workspace URL of the profile>",
+      "warehouseId": "<SQL warehouse ID>",
+      "defaultCatalog": "<optional Unity Catalog catalog>"
+    }
+  },
+  "defaultProfile": "<one of the entry names above>"
+}

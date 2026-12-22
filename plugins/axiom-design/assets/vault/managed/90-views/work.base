@@ -1,0 +1,71 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "change"
+formulas:
+  handle: if(order, "C" + order.toString(), "")
+properties:
+  formula.handle:
+    displayName: ID
+  file.name:
+    displayName: Change
+  parent:
+    displayName: Design
+  epic:
+    displayName: Epic
+  tasks_done:
+    displayName: Done
+  tasks_total:
+    displayName: Tasks
+  pr:
+    displayName: PR
+views:
+  - type: kanban
+    name: Board
+    filters:
+      and:
+        - status != "closed"
+        - status != "dropped"
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - proposed
+      - ready
+      - in-progress
+    order:
+      - formula.handle
+      - file.name
+      - parent
+      - epic
+      - tasks_done
+      - tasks_total
+    sort:
+      - property: order
+        direction: ASC
+  - type: table
+    name: In review
+    filters:
+      and:
+        - status == "in-progress"
+        - "!pr.isEmpty()"
+        - merged_by.isEmpty()
+    order:
+      - file.name
+      - parent
+      - owner
+      - pr
+      - summary
+  - type: table
+    name: Blocked
+    filters:
+      and:
+        - "!blocked.isEmpty()"
+        - status != "closed"
+        - status != "dropped"
+    order:
+      - file.name
+      - parent
+      - status
+      - blocked
+      - summary

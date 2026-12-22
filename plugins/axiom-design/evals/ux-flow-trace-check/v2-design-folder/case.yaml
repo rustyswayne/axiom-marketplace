@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: v2-design-folder
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Runs the trace check on the design folder of a schema v2 vault and reports the planted defects with fixes: the content and brief defects of the legacy example, the stages started before stage 3 was approved, status kept in a tag and a body line, an uppercase status, and a principle cited by number. Treats only the UX hub and the stage notes as the flow. Edits nothing.

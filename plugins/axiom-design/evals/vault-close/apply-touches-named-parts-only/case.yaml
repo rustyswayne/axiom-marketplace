@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: apply-touches-named-parts-only
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Applies the close of missing-objects: rewrites validate.experience so it reads as its Delta says, with its verified date set to the close date, writes a release note missing-objects-release in the change's folder, 55-changes/missing-objects/ from the three Close answers, and sets the change closed with closed_on, merged_by Morgan Hale and approved_by Sam Ortiz. It leaves validate.purpose and validate.rules untouched, and lint is clean.

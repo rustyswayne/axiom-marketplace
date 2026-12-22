@@ -1,0 +1,13 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "inbox"
+views:
+  - type: table
+    name: Waiting
+    order:
+      - file.name
+      - created
+    sort:
+      - property: created
+        direction: ASC

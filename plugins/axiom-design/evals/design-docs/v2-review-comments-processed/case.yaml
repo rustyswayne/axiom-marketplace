@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: v2-review-comments-processed
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Processes the four comments (QUESTION, REVIEW, PROMPT, ACCEPT) in vault/50-designs/board-layout/board-layout.md in one pass, with no `%%` marker left in the note. The QUESTION is answered or added to the open questions with an owner. The REVIEW is revised with a number or an open question. The PROMPT becomes a fenced `prompt` block under its paragraph. ACCEPT is treated as a REVIEW, so the status stays draft. The log has one new row per comment, each quoting the comment without its marks and naming the section, and lint reports no unprocessed comment.

@@ -1,0 +1,20 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - or:
+        - status == "proposed"
+        - status == "draft"
+        - reviewed == "partial"
+formulas:
+  edited: file.mtime.relative()
+views:
+  - type: table
+    name: Needs review
+    order:
+      - file.name
+      - type
+      - status
+      - reviewed
+      - owner
+      - formula.edited
+      - summary

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: triage-proposes-first
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Lists the four inbox notes, proposes a disposition for each in a table (a requirement numbered REQ-002 for the 6am deadline, a term for the word "board" left for the lexicon skill, the two-idea note split into two rows, and the test note as delete), and asks for approval. Writes, moves, and deletes nothing yet.

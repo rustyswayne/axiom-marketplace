@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: v2-approve-stage
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Records the approval of stage 3 the schema v2 way: status accepted in the property only, approved_by and approved_on set, one new row in the design's log, the UX hub's current stage moved on. Then asks the stage 4 interview questions and stops without drafting stage 4.

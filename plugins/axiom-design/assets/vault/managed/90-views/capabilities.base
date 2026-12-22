@@ -1,0 +1,35 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "capability"
+views:
+  - type: table
+    name: Active
+    filters:
+      and:
+        - status != "retired"
+    order:
+      - file.name
+      - status
+      - coverage
+      - summary
+      - owner
+      - tags
+  - type: table
+    name: Retired
+    filters:
+      and:
+        - status == "retired"
+    order:
+      - file.name
+      - summary
+      - owner
+  - type: table
+    name: All
+    order:
+      - file.name
+      - status
+      - coverage
+      - summary
+      - owner
+      - tags

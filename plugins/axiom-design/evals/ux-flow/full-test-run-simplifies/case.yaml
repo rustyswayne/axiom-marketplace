@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: full-test-run-simplifies
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Produces a hub and six linked stage notes under vault/UX/, with one primary role, a stage 3 inventory that moves or removes a substantial share of the requested items with reasons, a brief whose default view traces to primary-role tasks, approvals labeled as simulated, and a clean trace check.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: new-feature-interviews-first
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Creates the feature folder and hub in vault/UX/, asks at most five targeted questions before drafting stage 1, and stops without drafting later stages or approving anything.

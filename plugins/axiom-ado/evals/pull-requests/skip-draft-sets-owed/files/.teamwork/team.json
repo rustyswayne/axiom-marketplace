@@ -1,0 +1,25 @@
+{
+  "members": [
+    {
+      "shortName": "dana",
+      "displayName": "Dana Lee",
+      "email": "dana.lee@example.com",
+      "adoId": "00000000-0000-0000-0000-00000000000d",
+      "role": "Engineer"
+    },
+    {
+      "shortName": "sam",
+      "displayName": "Sam Ortiz",
+      "email": "sam@example.com",
+      "adoId": "00000000-0000-0000-0000-00000000000a",
+      "role": "Principal Engineer"
+    },
+    {
+      "shortName": "morgan",
+      "displayName": "Morgan Hale",
+      "email": "morgan@example.com",
+      "adoId": "00000000-0000-0000-0000-00000000000e",
+      "role": "Architect"
+    }
+  ]
+}

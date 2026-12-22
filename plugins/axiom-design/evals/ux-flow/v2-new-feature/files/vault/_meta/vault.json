@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "2.1.0",
+  "project": "clinical-analytics",
+  "areas": ["sepsis", "quality"],
+  "roles": ["ux", "developer", "product-manager"]
+}

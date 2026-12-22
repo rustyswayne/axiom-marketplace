@@ -1,0 +1,13 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "term"
+views:
+  - type: table
+    name: Lexicon
+    order:
+      - file.name
+      - scope
+      - context
+      - summary
+      - avoid

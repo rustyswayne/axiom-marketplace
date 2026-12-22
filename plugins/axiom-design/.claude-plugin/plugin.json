@@ -1,0 +1,8 @@
+{
+  "name": "axiom-design",
+  "version": "1.13.1",
+  "description": "Design docs and the staged UX flow in the design-docs vault, with format and traceability checks",
+  "author": { "name": "Axiom Team" },
+  "repository": "https://github.com/rustyswayne/axiom-marketplace",
+  "keywords": ["design-docs", "adr", "obsidian", "ux-flow"]
+}

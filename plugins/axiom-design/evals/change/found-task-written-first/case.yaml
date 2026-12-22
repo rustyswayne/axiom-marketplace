@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: found-task-written-first
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes a third task note in the change's tasks folder, with origin found, order 3, status todo, its parent set to the change, and a line of why (the panel fails on an empty list, which the change's own acceptance covers). It tells the user it added the task and its origin. It does not start the new task while T2 is still doing, marks no task done without a commit, and does not open a new change for it.

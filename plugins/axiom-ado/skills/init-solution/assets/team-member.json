@@ -1,0 +1,7 @@
+{
+  "shortName": "<lowercase first name, unique in the team>",
+  "displayName": "<display name from ADO>",
+  "email": "<email from ADO>",
+  "adoId": "<identity GUID from ADO>",
+  "role": "<role, for example Principal Engineer>"
+}

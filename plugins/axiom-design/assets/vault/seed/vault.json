@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "2.4.1",
+  "project": "",
+  "repo": "",
+  "ado": { "organization": "", "project": "", "team": "", "board": "" },
+  "areas": [],
+  "lexicons": { "universal": "" },
+  "roles": ["product-manager", "ux", "visual-design", "architect", "developer", "operations", "end-user"]
+}

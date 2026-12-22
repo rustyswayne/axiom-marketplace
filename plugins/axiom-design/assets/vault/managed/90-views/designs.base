@@ -1,0 +1,39 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "design"
+views:
+  - type: table
+    name: Active
+    filters:
+      and:
+        - status != "done"
+        - status != "dropped"
+        - status != "superseded"
+    order:
+      - file.name
+      - status
+      - summary
+      - owner
+      - tags
+  - type: table
+    name: Closed
+    filters:
+      or:
+        - status == "done"
+        - status == "dropped"
+        - status == "superseded"
+    order:
+      - file.name
+      - status
+      - summary
+      - owner
+      - tags
+  - type: table
+    name: All
+    order:
+      - file.name
+      - status
+      - summary
+      - owner
+      - tags

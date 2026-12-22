@@ -1,0 +1,5 @@
+# Keep LF everywhere: eval scaffold scripts (place-files.sh) break under bash with CRLF,
+# and this repo is used from both Windows and macOS.
+* text=auto eol=lf
+*.png binary
+*.jpg binary

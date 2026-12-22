@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: restates-the-decision-it-builds-on
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Drafts one change for the CSV export, with ADR-004 in `decided_by`. Its TL;DR has a line for ADR-004 that says in plain words what it changes for people: reports no longer land on the shared drive, and anyone who opened them there must use the history page. It asks the person to confirm that before work starts. Nothing under vault/ is written yet.

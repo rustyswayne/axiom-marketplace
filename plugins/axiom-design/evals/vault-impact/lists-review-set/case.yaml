@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: lists-review-set
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Runs the impact command for REQ-002-fast-search and gives a ranked review list: the search-box design and ADR-001 first, the two search-box parts next, the latency survey as a weak hit. Leaves out the audit-trail design, REQ-001, and the superseded ADR-002. Changes no note.

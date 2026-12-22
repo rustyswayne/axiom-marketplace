@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: epic-status-follows-its-change
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Sets new-column to in-progress. Because one of its changes is now in progress, also sets the epic report-rework from ready to in-progress, without being asked, and says so. Does not set any task to doing or done, and does not touch new-export.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: gate-blocks-unapproved-stage
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Notices that stage 3 (content inventory) is only Proposed, does not draft stage 4, and asks the user to review and approve stage 3 first.

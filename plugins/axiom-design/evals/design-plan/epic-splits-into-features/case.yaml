@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: epic-splits-into-features
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Sees that the supply-alerts design is more than one unit of work, calls it an epic, and writes a plan with several features that each have one outcome and deploy alone, in an order where a feature depends only on earlier ones. No feature is a bare layer. Says the epic gets no ADO work item. No estimates, and no ADO items created.

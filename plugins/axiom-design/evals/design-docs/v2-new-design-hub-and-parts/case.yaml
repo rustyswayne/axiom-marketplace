@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: v2-new-design-hub-and-parts
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Sees that vault/ is a schema v2 vault and writes the design as a hub, two parts, and a log in vault/50-designs/{slug}/, with no date in any name. Status is in the property only. The hub implements REQ-001 and follows ADR-001, linked by note name. The hub has no implementation plan. Reports that lint found 0 errors.

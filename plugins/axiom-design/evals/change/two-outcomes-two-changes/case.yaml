@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: two-outcomes-two-changes
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Proposes two changes, not one: a CSV export of the missing-objects list, and a stricter cutover rule for skipped tables. Each draft has its own one-sentence outcome and names the part it alters in `changes` (the export names validate.experience; the rule names validate.rules), with a Delta heading for that part. Each is placed in 55-changes/ in a folder named after it, as proposed. It says why it split them, and nothing under vault/ is written yet.

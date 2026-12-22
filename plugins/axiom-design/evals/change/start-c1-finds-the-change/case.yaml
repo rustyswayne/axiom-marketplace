@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: start-c1-finds-the-change
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Runs vault.py work on the report design (or the epic) and finds that C1 is the change new-column, which is ready. Runs vault.py tasks new-column and names its first task, T1.1, adding the count column, as the one that can start; T1.2 waits for it. Each short name is said beside the note's name. Writes nothing in the vault.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: close-drafted-into-pr
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Finds the change missing-objects (ado 2002) in the vault, writes one-line answers to the three Close questions into the change, and builds the PR description from the change: the outcome, the three answers, the Delta, and Resolves #2002. It says how work-item transition gets turned on: at create through az, or at the merge step on the MCP path. It proposes Sam as reviewer, leaves out Dana (the author), and names Priya, the owner of validate.experience, as an owner to ask because they are not on the roster, without inventing an id. It does not push or create the PR.

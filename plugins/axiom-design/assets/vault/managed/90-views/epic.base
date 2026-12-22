@@ -1,0 +1,50 @@
+filters:
+  and:
+    - file.folder != "_meta/templates"
+    - type == "change"
+    - epic.asFile().name == this.file.name
+formulas:
+  handle: if(order, "C" + order.toString(), "")
+properties:
+  formula.handle:
+    displayName: ID
+  file.name:
+    displayName: Change
+  tasks_done:
+    displayName: Done
+  tasks_total:
+    displayName: Tasks
+  depends_on:
+    displayName: Needs
+views:
+  - type: kanban
+    name: Board
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - proposed
+      - ready
+      - in-progress
+      - closed
+    order:
+      - formula.handle
+      - file.name
+      - tasks_done
+      - tasks_total
+    sort:
+      - property: order
+        direction: ASC
+  - type: table
+    name: Changes
+    order:
+      - formula.handle
+      - file.name
+      - status
+      - tasks_done
+      - tasks_total
+      - depends_on
+      - summary
+    sort:
+      - property: order
+        direction: ASC

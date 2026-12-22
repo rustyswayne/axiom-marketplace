@@ -1,0 +1,49 @@
+{
+  "errors": [],
+  "warnings": [
+    "[stage 1] 2 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 1] 2 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 1] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 2] 2 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 2] 2 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 2] no filled-in '## Review this' block, though the stage is past Draft",
+    "[stage 3] 2 open assumption(s) with no *Confidence:* High / Medium / Low",
+    "[stage 3] 2 open assumption(s) with no *If wrong:* (what it would change); if it changes nothing, it doesn't belong here",
+    "[stage 3] no filled-in '## Review this' block, though the stage is past Draft"
+  ],
+  "summary": {
+    "stages": {
+      "1": "roles: Accepted",
+      "2": "tasks: Accepted",
+      "3": "content: Proposed"
+    },
+    "roles": 3,
+    "primary_role": [
+      "R1"
+    ],
+    "tasks": 9,
+    "primary_tasks": 7,
+    "top_tasks": [
+      "T1",
+      "T2",
+      "T3"
+    ],
+    "content": {
+      "inventoried": 30,
+      "visible": 14,
+      "secondary": 9,
+      "removed": 7,
+      "merged": 0
+    },
+    "groups": 0,
+    "secondary_views": 0,
+    "brief_elements": 0,
+    "assumptions_open": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "test_first": 0,
+    "principles_cited": {}
+  }
+}
