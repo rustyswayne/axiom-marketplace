@@ -14,7 +14,7 @@ Copy a legacy design vault into a new schema v2 vault. The script does the mecha
 | Legacy | Schema v2 |
 |---|---|
 | `Designs/{date}-{slug}.md`, also under `_archive/` and `Deferred/` | `50-designs/{slug}/{slug}.md`. Archived work keeps its status; deferred work is `parked` |
-| A design's `## Implementation Plan` section | Its own part, `{slug}.plan.md`, as it was written |
+| A design's `## Implementation Plan` section | Its own part, `{slug}.plan.md`, as it was written. It is kept to read, not to build from |
 | A design's `## Status History` table | Into the design's log |
 | A design whose `umbrella:` names another design | A part of that design, `{hub}.{slug}.md` |
 | `Designs/_discussions/` | `{slug}.log.md`, kept as written. A design with several review logs gets them all in its one log |
@@ -72,7 +72,7 @@ Work through the report's **Needs a person** list in this order. Stop after each
 3. **Links that no longer resolve.** Most point at notes that never existed, or at a note outside the vault. Propose the closest note, or plain text.
 4. **Tags.** Legacy topic tags were dropped. Propose the vault's areas from them, add the areas to `_meta/vault.json`, and tag the active designs.
 5. **Oversized notes.** Lint warns when a hub or part is over its word budget. Propose which sections become parts, using `axiom-design:design-docs`. This is the slowest step; do it design by design, starting with the ones in active use.
-6. **Legacy plans.** A `{slug}.plan.md` copied from a design is phases and durations, not features and tasks. For a design still being built, offer `axiom-design:design-plan`.
+6. **Legacy plans.** A `{slug}.plan.md` copied from a design is phases and durations, kept so that no text is lost. For a design still being built, offer `axiom-design:change` to write the work that is left as changes, then set the plan part `superseded`.
 
 ### 5. Switch over
 

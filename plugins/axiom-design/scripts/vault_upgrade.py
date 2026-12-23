@@ -525,7 +525,7 @@ def convert_design(src: Source, sources: list[Source], names: Names, report: Rep
         ]
         plan_body = (
             f"# Plan: {src.name}\n\n## TL;DR\n- A legacy implementation plan, moved out of the design as it was written.\n"
-            "- It is not yet in the feature and task format.\n\n## Legacy implementation plan\n\n" + plan_text.strip() + "\n"
+            "- Kept to read. Work still to do belongs in changes.\n\n## Legacy implementation plan\n\n" + plan_text.strip() + "\n"
         )
         target = f"50-designs/{folder}/{plan_name}.md"
         out[target] = frontmatter(plan_pairs) + rewrite_links(plan_body, names, src, report)
