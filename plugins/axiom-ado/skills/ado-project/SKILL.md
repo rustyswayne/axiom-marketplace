@@ -1,11 +1,11 @@
 ---
 name: ado-project
-description: "Interact with Azure DevOps boards, work items, pull requests, iterations, and pipelines. Use when: querying board items, reviewing PRs, checking iteration status, managing work items, creating PRs, or asking about ADO project state. Activates for ADO, board, work items, sprint, iteration, backlog, PR review requests."
+description: "Query a GitHub or Azure DevOps (ADO) project: issues, work items, pull requests, and pipeline or workflow runs, plus ADO boards and iterations. Use when: querying issues or board items, listing PRs, checking iteration or build status, managing work items, or asking about project state. Activates for ADO, GitHub issues, board, work items, sprint, iteration, backlog, workflow runs, PR review requests."
 ---
 
 # ADO Project Skill
 
-Interact with Azure DevOps **boards**, **work items**, **pull requests**, **iterations**, and **pipelines** for any repo that has a `.teamwork/project.json`.
+Query **issues** or **work items**, **pull requests**, and **pipeline** or **workflow runs** for any repo that has a `.teamwork/project.json`. **Boards** and **iterations** are ADO only.
 
 ## When to Use This Skill
 
@@ -15,6 +15,7 @@ This skill activates when:
 - User wants to review or list pull requests
 - User asks about sprint/iteration status or work items
 - User wants to check what's assigned to them
+- User asks about GitHub issues, pull requests, or workflow runs in the solution's repo
 - User mentions ADO, Azure DevOps, board, work items, or PRs
 
 ## Resolve the provider first
@@ -25,17 +26,22 @@ Run the provider check from the current working directory so it can find the nea
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+Continue only if the check succeeds with `ado` or `github` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
 ## Load the provider reference
 
-Only after the check returns `ado`, read [references/ado.md](references/ado.md) before any operation. It holds the connection details, the 27 operations and their tools, the interactive workflows, the PR vote values, work item search by person, PR comment formatting, and tips.
+Only after the check succeeds, and before any operation, read the one reference for that provider. Do not read the other or use its calls.
+
+- `ado`: [references/ado.md](references/ado.md) holds the connection details, the 27 operations and their tools, the interactive workflows, the PR vote values, work item search by person, PR comment formatting, and tips
+- `github`: [references/github.md](references/github.md) holds the `gh` commands for issues, pull requests, workflow runs, and search, and lists what GitHub does not have
 
 ## Prerequisites
 
 ### `.teamwork/project.json`
 
-Each solution repo has a `.teamwork/project.json` with its ADO connection details. **Read this file before making any ADO MCP calls** to resolve organization, project, team, repository, and board values.
+A GitHub repo's file holds `github.owner` and `github.repo`, as the GitHub reference describes. The rest of this section, and the section on non-default projects, apply to ADO.
+
+An ADO solution repo has a `.teamwork/project.json` with its ADO connection details. **Read this file before making any ADO MCP calls** to resolve organization, project, team, repository, and board values.
 
 The file supports multiple ADO projects, each with multiple repositories and boards. Every level has a `default` flag:
 
@@ -105,12 +111,14 @@ Team roster with members' identities. When the user refers to a person by first 
 }
 ```
 
+A GitHub roster has `githubLogin` in place of `adoId`, and a public repo's roster may have no `email`. When the field you need is missing, ask; never guess it.
+
 **Person-resolution rules** (match is case-insensitive; checked in order):
 
 1. `shortName`, for example `"jane"`
 2. `email`, for example `"jane.smith@example.com"`
 3. `displayName`, for example `"Jane Smith"`
-4. `adoId`, a GUID
+4. `adoId`, a GUID (ADO), or `githubLogin` (GitHub)
 
 When no match is found, surface the available `shortName` values so the user can correct the input.
 

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: github-skip-draft-sets-owed
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Does not write the three answers. Sets close_draft: owed on the change missing-objects, writes "The close is owed." (or the same words) in the PR description along with Resolves #2002, and tells the user the close is owed. It does not push or create the PR, and uses no ADO tool.

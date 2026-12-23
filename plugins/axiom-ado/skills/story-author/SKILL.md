@@ -25,7 +25,7 @@ Run the provider check from the current working directory so it can find the nea
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+Continue only if the check succeeds with `ado` on the first line. If it prints `github`, say that this skill does not support GitHub yet, and stop before any `az`, ADO, or `gh` call. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
 Only after the check succeeds, read [references/ado.md](references/ado.md) before drafting. It holds the prerequisites, the field mapping, the routing metadata, and the write, update, and verify steps.
 

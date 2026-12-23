@@ -4,6 +4,12 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-ado
 
+### 1.7.0 — 2026-12-23
+
+- `git-branching`, `pull-requests`, `pr-reviews`, and `ado-project` now work in GitHub repositories, using the `gh` CLI. Azure DevOps behavior is unchanged.
+- On GitHub, a story is an issue. Merging always waits for passing checks and your approval, and boards, backlogs, and iterations are not available.
+- `story-author` still works with Azure DevOps only, and says so in a GitHub repository.
+
 ### 1.6.1 — 2026-12-23
 
 - The Azure DevOps operations of `git-branching`, `pull-requests`, `pr-reviews`, `ado-project`, and `story-author` moved into a `references/ado.md` in each skill, read after the provider check. Commands and project settings are unchanged.
@@ -39,6 +45,11 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 2.0.1 — 2026-12-23
+
+- `vault-close` reads the merge and approvals from GitHub in a GitHub repository, not only from Azure DevOps.
+- In a GitHub repository, `change` records the issue number on the change, so its close can be drafted with the pull request.
 
 ### 2.0.0 — 2026-12-23
 

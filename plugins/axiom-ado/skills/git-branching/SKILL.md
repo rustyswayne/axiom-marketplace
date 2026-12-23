@@ -1,6 +1,6 @@
 ---
 name: git-branching
-description: "Git branch naming, creation, and checkout patterns for ADO projects. Resolves branch patterns from .teamwork/project.json with template variables. Use when: creating branches, checking out branches, resolving branch names for stories. Activates for branch, checkout, branching, git branch, story branch."
+description: "Git branch naming, creation, and checkout patterns for GitHub and Azure DevOps (ADO) repos. Resolves branch patterns from .teamwork/project.json with template variables. Use when: creating branches, checking out branches, resolving branch names for stories or GitHub issues. Activates for branch, checkout, branching, git branch, story branch, issue branch."
 ---
 
 # Git Branching Skill
@@ -13,7 +13,7 @@ This skill activates when:
 
 - Creating a new branch for a story or task
 - Checking out an existing branch
-- Resolving branch naming conventions from an ADO story ID
+- Resolving branch naming conventions from an ADO story ID or a GitHub issue number
 
 ## Resolve the provider first
 
@@ -23,16 +23,21 @@ Run the provider check from the current working directory so it can find the nea
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+Continue only if the check succeeds with `ado` or `github` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
-Only after the check succeeds, read [references/ado.md](references/ado.md). It resolves the repository's `branchPattern` and looks up existing branches.
+Only after the check succeeds, read the one reference that matches the first line, and not the other. It resolves the repository's `branchPattern` and looks up existing branches.
+
+| First line | Reference | Never |
+|---|---|---|
+| `ado` | [references/ado.md](references/ado.md) | Run a `gh` command |
+| `github` | [references/github.md](references/github.md) | Call an ADO tool or `az` |
 
 ## Template Variables
 
 | Variable | Source | Example |
 |---|---|---|
-| `{story-id}` | Work item ID | `12345` |
-| `{slug}` | 2–4 words from the story title, lowercase, hyphenated | `add-cost-pipeline` |
+| `{story-id}` | Work item ID on ADO, issue number on GitHub | `12345` |
+| `{slug}` | 2–4 words from the story or issue title, lowercase, hyphenated | `add-cost-pipeline` |
 | `{member-name}` | Current user's `shortName` from `.teamwork/team.json` | `jane` |
 
 ## Create vs Reuse
@@ -65,7 +70,7 @@ If `.teamwork/workflows/git/branch-strategy.md` exists, apply its rules on top o
 
 ## Commit Convention
 
-Reference the work item ID in every commit message as `(#{id})`. The rest of the message format (imperative mood, length, body) is in `axiom-engineering:git-workflow`.
+Reference the work item ID (on GitHub, the issue number) in every commit message as `(#{id})`. The rest of the message format (imperative mood, length, body) is in `axiom-engineering:git-workflow`.
 
 ```text
 Add regional cost aggregation pipeline (#12345)

@@ -1,11 +1,11 @@
 ---
 name: pull-requests
-description: "ADO pull request lifecycle: push, create, link work items, assign reviewers, merge. Use when: creating PRs, pushing branches, assigning reviewers, merging PRs, or managing the PR workflow. Activates for PR, pull request, push, merge, create PR, reviewers."
+description: "GitHub and ADO pull request lifecycle: push, create, link work items or issues, assign reviewers, merge. Use when: creating PRs, pushing branches, assigning reviewers, merging PRs, or managing the PR workflow. Activates for PR, pull request, push, merge, create PR, reviewers."
 ---
 
 # Pull Requests Skill
 
-End-to-end ADO pull request lifecycle, from push to merge.
+End-to-end pull request lifecycle on GitHub or ADO, from push to merge. On GitHub, the story or work item is an issue.
 
 ## When to Use This Skill
 
@@ -24,9 +24,14 @@ Run the provider check from the current working directory so it can find the nea
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+Continue only if the check succeeds with `ado` or `github` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
-Only after the check succeeds, read [references/ado.md](references/ado.md) before starting the lifecycle. It holds the prerequisites, the PR calls, the description limit, and the merge and work-item settings.
+Only after the check succeeds, and before starting the lifecycle, read the one reference for that provider. Do not read the other or use its calls.
+
+- `ado`: [references/ado.md](references/ado.md)
+- `github`: [references/github.md](references/github.md)
+
+That reference holds the prerequisites, the PR calls, the description limit, and the merge and work-item settings.
 
 ## PR Lifecycle
 
@@ -58,7 +63,7 @@ git push -u origin {branch-name}
 
 ### 2. Draft the Close (When the Work Is a Change)
 
-When `.teamwork/project.json` has a `vault` entry, look in that design vault for a change (`type: change`) whose `ado` lists the story. With none, skip to step 3.
+When `.teamwork/project.json` has a `vault` entry, look in that design vault for a change (`type: change`) whose `ado` lists the story (on GitHub, the issue number). With none, skip to step 3, except on GitHub: there, when an open change has an empty `ado`, first ask the user whether this PR builds one of them. If it does, write the issue number in its `ado` and draft its close.
 
 1. Answer the three questions under the change's `## Close`, one line each, from the change and the branch's commits: what the product can do now, what someone running it must do differently, and who must be told and what must be migrated. "Nothing" is an answer; write it. Write the answers into the change, and show them to the user before you open the PR
 2. When `axiom-design` is installed, run the rest of the draft steps of `axiom-design:vault-close`: each part's update under the Delta, and the tests the change touches
@@ -70,7 +75,7 @@ The draft is kept current through review. After the merge, `axiom-design:vault-c
 
 Create it as the provider reference describes, with:
 
-- The target branch `main`, unless the user names another branch
+- The target branch `main` on ADO, or the repo's default branch on GitHub, unless the user names another branch
 - The title `[#{story-id}] {descriptive title}`
 - A description with a summary of changes, testing notes, and `Resolves #{story-id}`, within the provider's limit. For a change, build it from the change: the outcome from its TL;DR, the three Close answers, and its Delta
 - A draft for work in progress, with `[WIP]` at the start of the title
@@ -85,18 +90,18 @@ Every PR must be linked to its parent user story. The `#{story-id}` mention in t
 
 ### 5. Assign Reviewers
 
-1. Load `.teamwork/team.json`. Take out the PR author, whom you find by matching `git config user.email` against the members' `email`. The author can never be the recommended reviewer, because `axiom-ado:pr-reviews` says an author cannot approve their own PR
+1. Load `.teamwork/team.json`. Take out the PR author, whom you find by matching `git config user.email` against the members' `email` (on GitHub, as the provider reference describes). The author can never be the recommended reviewer, because `axiom-ado:pr-reviews` says an author cannot approve their own PR
 2. From the remaining members, recommend one, preferring role `Principal Engineer`. If the author is the only Principal Engineer, recommend another member and say why
 3. If no one else is on the roster, say that no independent reviewer is available, and ask the user who should review. Do not recommend the author
 4. Present the recommendation first, with the rest of the roster as alternatives
 5. Once the user confirms, look up the chosen reviewer's ID and add them, as the provider reference describes
 6. For a change, also add the `owner` of each note the change names in `changes` (a change may name none), by matching the owner's name in `.teamwork/team.json`. The author is still left out. An owner who is not on the roster is named in the reply as someone to ask; never guess an ID
 
-At least one independent reviewer must be assigned before merge.
+At least one independent reviewer must be assigned before merge. The only exception is working alone on GitHub, as its reference describes.
 
 ### 6. Merge
 
-Only when the user confirms the merge, merge as the provider reference describes. Never merge locally and push `main`. Do not close the story. Then update local `main` as described in `axiom-engineering:git-workflow`.
+Only when the user confirms the merge, merge as the provider reference describes. Never merge locally and push `main` or another target branch. Do not close the story by hand. Then update the local copy of the PR's target branch, the way `axiom-engineering:git-workflow` describes for `main`.
 
 For a change, once the PR has completed, hand over to `axiom-design:vault-close`, which applies the close: the notes the change names, the release note, and `closed`.
 
@@ -106,7 +111,7 @@ Defaults, which apply to every repo:
 
 - Title format: `[#{story-id}] {descriptive title}`
 - The description includes `Resolves #{story-id}`, a summary of changes, and testing notes
-- At least one independent reviewer (not the author) assigned before merge
+- At least one independent reviewer (not the author) assigned before merge, except an approved solo merge on GitHub
 - No-squash merge commit for feature branches, so each fix keeps its own commit
 - Draft PRs for work in progress
 

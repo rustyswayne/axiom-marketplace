@@ -55,10 +55,18 @@ class ProviderDiscovery(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.splitlines(), ["ado", str(settings)])
 
+    def test_github_settings_resolve_over_parent_and_organization(self):
+        self.write_settings(self.root, {"organization": "fixture"})
+        settings = self.write_settings(
+            self.nested.parent, {"provider": "github", "organization": "fixture"}
+        )
+        result = self.run_resolver()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.splitlines(), ["github", str(settings)])
+
     def test_nearest_settings_win(self):
         self.write_settings(self.root, {"organization": "fixture"})
         for settings, guidance in (
-            ({"provider": "github", "organization": "fixture"}, "GitHub workflow"),
             ({"provider": None, "organization": "fixture"}, "Invalid provider"),
             ({"vault": {"name": "fixture"}}, "axiom-ado:init-solution"),
         ):

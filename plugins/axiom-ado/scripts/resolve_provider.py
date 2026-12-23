@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""Allow the Azure DevOps workflow to run only for Azure DevOps repositories."""
+"""Print the repository's provider (ado or github) and its settings file path."""
 
 from __future__ import annotations
 
@@ -46,15 +46,9 @@ def main() -> int:
     else:
         provider = settings["provider"]
 
-    if provider == "ado":
-        print("ado", path, sep="\n")
+    if provider in ("ado", "github"):
+        print(provider, path, sep="\n")
         return 0
-    if provider == "github":
-        print(
-            "GitHub setup is available through axiom-ado:init-solution. "
-            "This GitHub workflow is planned for a later release."
-        )
-        return 1
 
     print(f"Invalid provider in {path}. Use 'ado' or 'github'.")
     return 1

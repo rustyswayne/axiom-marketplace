@@ -1,11 +1,11 @@
 ---
 name: pr-reviews
-description: "Structured pull request code review process for Azure DevOps: severity levels, checklists, and vote patterns. Use when: reviewing PRs, adding review comments, voting on PRs, conducting code reviews. Activates for review PR, code review, PR feedback, approve, reject."
+description: "Structured pull request code review process for GitHub and Azure DevOps: severity levels, checklists, and vote patterns. Use when: reviewing PRs, adding review comments, voting on PRs, conducting code reviews. Activates for review PR, code review, PR feedback, approve, request changes, reject."
 ---
 
 # PR Reviews Skill
 
-Structured code review process for Azure DevOps pull requests. The general review method (what to look for, how to word findings) is `axiom-engineering:code-review`; this skill adds the checklists below and, in its provider reference, the ADO mechanics.
+Structured code review process for GitHub and Azure DevOps pull requests. The general review method (what to look for, how to word findings) is `axiom-engineering:code-review`; this skill adds the checklists below and, in its provider references, the GitHub and ADO mechanics.
 
 ## When to Use This Skill
 
@@ -23,9 +23,12 @@ Run the provider check from the current working directory so it can find the nea
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+Continue only if the check succeeds with `ado` or `github` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
-Only after the check succeeds, read [references/ado.md](references/ado.md) before starting the review. It holds the PR, comment, and vote calls.
+Only after the check succeeds, read the one reference for that provider, and not the other, before starting the review. It holds the PR, comment, and vote calls.
+
+- `ado`: [references/ado.md](references/ado.md)
+- `github`: [references/github.md](references/github.md)
 
 ## Review Workflow
 
@@ -54,7 +57,7 @@ For each changed file:
 
 ### 4. Post Comments
 
-Post one comment for each finding, as the provider reference describes.
+Write one comment for each finding, and post it as the provider reference describes.
 
 #### Severity Prefixes
 
@@ -73,7 +76,7 @@ Post one comment for each finding, as the provider reference describes.
 
 ### 5. Vote
 
-After reviewing all changes, vote as the provider reference describes.
+After reviewing all changes, vote (on GitHub, send the review with its result) as the provider reference describes.
 
 ## Review Checklist
 
