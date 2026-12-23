@@ -185,6 +185,7 @@ class Init(TempVault):
         config = json.loads((self.root / "_meta" / "vault.json").read_text(encoding="utf-8"))
         self.assertEqual(config["schemaVersion"], vault.SCHEMA_VERSION)
         self.assertEqual(config["project"], "demo_vault")
+        self.assertIs(config["allowSelfApproval"], False)
         self.assertEqual(config["areas"], ["skills", "vault"])
         self.assertEqual(config["managed"]["plugin"], "axiom-design")
         files = config["managed"]["files"]
@@ -429,6 +430,7 @@ class Update(TempVault):
         path = self.root / "_meta" / "vault.json"
         config = json.loads(path.read_text(encoding="utf-8"))
         config["repo"] = "https://example/repo"
+        config["allowSelfApproval"] = True
         config["managed"]["version"] = "0.0.1"
         path.write_text(json.dumps(config), encoding="utf-8")
         code, out, _ = run(self.root, "update")
@@ -436,8 +438,16 @@ class Update(TempVault):
         self.assertIn("_meta/vault.json", out)
         after = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(after["repo"], "https://example/repo")
+        self.assertIs(after["allowSelfApproval"], True)
         self.assertEqual(after["areas"], ["skills", "vault"])
         self.assertNotEqual(after["managed"]["version"], "0.0.1")
+
+    def test_update_adds_a_disabled_self_approval_setting_to_older_vaults(self):
+        config = vault.read_vault_json(self.root)
+        config.pop("allowSelfApproval")
+        vault.save_vault_json(self.root, config)
+        self.assertEqual(run(self.root, "update")[0], 0)
+        self.assertIs(vault.read_vault_json(self.root)["allowSelfApproval"], False)
 
     def test_an_older_plugin_does_not_downgrade_a_newer_vault(self):
         path = self.root / "_meta" / "vault.json"
@@ -1569,6 +1579,31 @@ class Closes(ClosedVault):
         found = self.findings()
         self.assertTrue(any(line.startswith("WARN") and "approved by its own author" in line for line in found))
         self.assertEqual(self.lint()[0], 0)
+
+    def test_vault_self_approval_requires_explicit_boolean_true(self):
+        self.closed(owner='"[[stakeholders#Alex Kim]]"', approved_by="Alex Kim")
+        self.verify_part()
+        self.release()
+        missing = object()
+        for configured in (missing, False, None, "true", 1, True):
+            with self.subTest(configured=configured):
+                config = vault.read_vault_json(self.root)
+                if configured is missing:
+                    config.pop("allowSelfApproval", None)
+                else:
+                    config["allowSelfApproval"] = configured
+                vault.save_vault_json(self.root, config)
+                found = self.findings()
+                self.assertEqual(any("approved by its own author" in line for line in found), configured is not True)
+
+    def test_self_approval_permission_does_not_record_an_approval(self):
+        config = vault.read_vault_json(self.root)
+        config["allowSelfApproval"] = True
+        vault.save_vault_json(self.root, config)
+        self.closed(owner="Alex Kim", drop=("approved_by",))
+        self.verify_part()
+        self.release()
+        self.assertTrue(any("no approved_by" in line for line in self.errors()))
 
     def test_a_short_name_does_not_match_a_longer_one(self):
         for owner, approver, warned in (("Ana", "Anabel Cruz", False), ("Ana", "Ana Cruz", True), ("Ana Cruz", "Ana", True)):

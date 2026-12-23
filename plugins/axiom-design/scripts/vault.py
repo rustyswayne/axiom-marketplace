@@ -501,6 +501,7 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
     block = managed_block(managed)
     new_config = dict(config)
     new_config["schemaVersion"] = SCHEMA_VERSION
+    new_config.setdefault("allowSelfApproval", False)
     new_config.setdefault("lexicons", {})
     new_config["lexicons"] = {**new_config["lexicons"], "universal": f"{PLUGIN_NAME}@{block['version']}"}
     new_config["managed"] = block
@@ -1216,13 +1217,18 @@ def lint_closed_change(n: Note, v: Vault, tasks: dict[str, list[Note]], f: Findi
         f.add("close-merged", n, f"{n.rel}: no merged_by; read it from the merged PR, or set closes_by: approval for a change with no code")
     approved = as_list(n.fm.get("approved_by"))
     if not approved:
-        f.add("close-approved", n, f"{n.rel}: no approved_by; nothing approves itself")
+        f.add("close-approved", n, f"{n.rel}: no approved_by; record who explicitly approved the change")
     open_tasks = [k.name for k in tasks.get(n.name, []) if k.status not in CLOSED]
     if open_tasks:
         f.add("close-open-task", n, f"{n.rel}: {len(open_tasks)} task(s) still open ({', '.join(open_tasks)})")
-    author = prop(n, "owner").split(" (")[0].lower().split()
-    if author and any(same_person(author, a.lower().split()) for a in approved):
-        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); where there is no PR, ask another owner")
+    owner = prop(n, "owner").split(" (", 1)[0]
+    if owner.startswith("[[") and owner.endswith("]]"):
+        owner = owner[2:-2].split("|", 1)[0].partition("#")[2]
+    author = owner.casefold().split()
+    if not author or v.config().get("allowSelfApproval") is True:
+        return
+    if any(same_person(author, approver.casefold().split()) for approver in approved):
+        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); this vault has not enabled allowSelfApproval")
 
 
 def is_capability_part(n: Note | None, v: Vault) -> bool:

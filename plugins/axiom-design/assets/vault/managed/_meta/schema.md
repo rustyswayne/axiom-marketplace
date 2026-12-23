@@ -1,5 +1,5 @@
 ---
-schema_version: 2.13.0
+schema_version: 2.13.1
 ---
 
 # Vault schema v2
@@ -133,6 +133,8 @@ All work is a `change` in `55-changes/`: the tasks that merge as one pull reques
 **Managed views.** These sixteen `.base` files in `90-views/` are managed: `capabilities`, `change-tasks`, `closes-waiting`, `decisions`, `design-work`, `designs`, `epic`, `inbox`, `lexicon`, `partial-capabilities`, `requirements`, `review-queue`, `risks`, `tasks`, `ux-flow`, `work`. The task board is a Kanban tab that needs Obsidian 1.14 or later; it shows open tasks only (to do and doing), and the **By change** and **All** tabs beside it list done tasks too and work in any version. A change made to one is lost on the next update. The view of one change's tasks is embedded in the change note, and shows that change's tasks only. `design-work` is embedded in a design hub and shows the changes that name it in `parent`, grouped by epic; `epic` is embedded in an epic note and shows its changes as a board. `work` is the board of every open change, grouped by `status`, with **In review** (a PR open, not merged) and **Blocked** tabs. A `.base` file that is not on this list is the project's own, and update never touches it; to vary a managed view, copy it under a new name. Keep each tab's name stable, because `home.md` embeds the tabs by name.
 
 `_meta/vault.json` holds `schemaVersion`, `project`, `repo`, `ado`, `areas`, `roles`, and a `managed` block (the plugin version and a hash per managed file). `areas` lists the only tags a note may use, written `area/{name}`. Lint warns when a managed file's hash differs from the block.
+
+`allowSelfApproval` is a project Boolean. It defaults to `false` on new vaults and when missing from an existing vault. Setting it to `true` lets change authors explicitly approve their own changes. Record the approver in `approved_by` and the source of the approval in the change note. Other note owners' approvals and GitHub or Azure DevOps rules still apply.
 
 ## 10. Template versions
 

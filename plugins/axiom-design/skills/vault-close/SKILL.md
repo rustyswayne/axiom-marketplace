@@ -57,9 +57,13 @@ For each line, check its branch or PR in git and on the repo's provider: ADO, or
    uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close <change> --release
    ```
 
-7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved). Read both from the PR: from ADO, or on GitHub with `gh pr view <number> --repo github.com/{owner}/{repo} --json mergedBy,reviews`, with `{owner}` and `{repo}` from `github` in `.teamwork/project.json`. A GitHub reviewer approved when their latest review whose state is `APPROVED`, `CHANGES_REQUESTED`, or `DISMISSED` is `APPROVED`; a later comment review does not remove the approval. On ADO, completing the PR moves the story to `Resolved`; a person moves it to `Closed`. On GitHub, merging into the default branch closes the linked issue. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
+7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved, or a permitted self-approver recorded under the rule below). Read the merger and reviewer approvals from the PR: from ADO, or on GitHub with `gh pr view <number> --repo github.com/{owner}/{repo} --json mergedBy,reviews`, with `{owner}` and `{repo}` from `github` in `.teamwork/project.json`. A GitHub reviewer approved when their latest review whose state is `APPROVED`, `CHANGES_REQUESTED`, or `DISMISSED` is `APPROVED`; a later comment review does not remove the approval. On ADO, completing the PR moves the story to `Resolved`; a person moves it to `Closed`. On GitHub, merging into the default branch closes the linked issue. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
 
 Touch only the notes the change names, the change, its epic's status, and the release note.
+
+### Project-authorized self-approval
+
+Read `allowSelfApproval` in the current vault's `_meta/vault.json`. Only the Boolean `true` permits a change author to approve their own change. The setting defaults to `false`. With self-approval off, wait for an independent approver before closing. When an opted-in author explicitly approves the change, record their name in `approved_by` and cite the approval in the note. For a code change, verify the PR merge separately. A merge or a request to close a change alone does not establish approval. GitHub and Azure DevOps continue to enforce their own PR rules.
 
 ## 4. When the merged code differs from the draft
 
@@ -73,7 +77,7 @@ The effort matches what is at stake. Ask one question: does a rule, a promise, o
 
 ## 5. A change with no code
 
-It has `closes_by: approval` and no PR. The owner of each note it names approves in the change note. A change that names no note, such as a spelling fix in a vault note, is approved by another owner, never its own author. Draft as above, then stop before `closed`, name each owner who must approve, and wait. Nothing approves itself. With every approval written, apply as in step 6, set `approved_by`, and leave `merged_by` empty.
+It has `closes_by: approval` and no PR. The owner of each note it names approves in the change note. A change that names no note needs another owner's approval unless its author is allowed to self-approve under the project rule above. Draft as above, then wait for any outstanding approvals. With every approval written, apply as in step 6, set `approved_by`, and leave `merged_by` empty.
 
 ## 6. Check before you report
 
