@@ -15,11 +15,21 @@ This skill activates when:
 - Adding review comments with structured feedback
 - Voting (approve, reject, etc.) on a PR
 
+## Resolve the provider first
+
+Run the provider check from the current working directory so it can find the nearest solution settings. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the current working directory.
+
+```bash
+uv run "<skill-dir>/../../scripts/resolve_provider.py"
+```
+
+Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+
 ## Review Workflow
 
 ### 1. Read the PR
 
-1. Read `.teamwork/project.json` and resolve `{repoGuid}` and `{project}`. If it does not exist, say so and offer to run `axiom-ado:init-solution`
+1. Read `.teamwork/project.json` and resolve `{repoGuid}` and `{project}`.
 2. Call `repo_pull_request` `get` with `includeChangedFiles: true` and `includeWorkItemRefs: true` for the metadata (title, description, author), the changed files, and the linked story
 3. Call `repo_pull_request_thread` `list` for the existing comments
 

@@ -15,9 +15,19 @@ This skill activates when:
 - Checking out an existing branch
 - Resolving branch naming conventions from an ADO story ID
 
+## Resolve the provider first
+
+Run the provider check from the current working directory so it can find the nearest solution settings. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the current working directory.
+
+```bash
+uv run "<skill-dir>/../../scripts/resolve_provider.py"
+```
+
+Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+
 ## Resolve Branch Pattern
 
-1. Read `.teamwork/project.json`. If it does not exist, say so and offer to run `axiom-ado:init-solution`
+1. Read `.teamwork/project.json`.
 2. Find the repository matching the current workspace (the `origin` remote's repo name)
 3. Use the `branchPattern` field from that repository entry
 4. If `branchPattern` is not set, default to `{story-id}-{slug}`

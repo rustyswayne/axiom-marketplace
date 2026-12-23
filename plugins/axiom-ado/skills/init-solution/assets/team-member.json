@@ -3,5 +3,6 @@
   "displayName": "<display name from ADO>",
   "email": "<email from ADO>",
   "adoId": "<identity GUID from ADO>",
+  "githubLogin": "<account login from GitHub>",
   "role": "<role, for example Principal Engineer>"
 }

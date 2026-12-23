@@ -21,6 +21,16 @@ This skill activates when the user asks to:
 - Author a PRD's feature and child stories
 - Propose a new skill or agent refinement
 
+## Resolve the provider first
+
+Run the provider check from the current working directory so it can find the nearest solution settings. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the current working directory.
+
+```bash
+uv run "<skill-dir>/../../scripts/resolve_provider.py"
+```
+
+Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+
 ## Prerequisites
 
 - **`uv`**, which runs the helper. The helper uses only the Python standard library, so it needs no package feed, no feed credential, and no project `.venv`
@@ -28,7 +38,7 @@ This skill activates when the user asks to:
   - **An `az` login** (recommended): the helper runs `az account get-access-token` for Azure DevOps and uses that token. Nothing is stored. Check with `az account show`. When `az`'s default tenant is not the org's tenant, set `tenant` (the tenant ID) at the top level of `.teamwork/project.json`
   - **`ADO_PAT`**, used when there is no `az` login, or once when ADO refuses the `az` token: a PAT with work-item write scope, in the environment or in a git-ignored `.env` at or above the repo root (the helper loads `.env` automatically). Never echo the PAT
   - With neither, the helper stops and names both. Offer `az login` first
-- **`.teamwork/project.json`**: supplies `organization`, the default `project`, and its `areaPath` (or its `team`, from which the area path is derived as `"{project}\\{team}"`). If it does not exist, say so and offer to run `axiom-ado:init-solution`. Do not guess these values
+- **`.teamwork/project.json`** supplies `organization`, the default `project`, and its `areaPath` (or its `team`, from which the area path is derived as `"{project}\\{team}"`). Do not guess these values.
 
 MCP read tools may be used to fetch and verify work items, but **not** for writes.
 
@@ -127,9 +137,7 @@ Build a JSON spec with one or more `operations` and pass it with `--input` (or o
 ]}
 ```
 
-Then run it from the repo root, so `.teamwork/project.json` and `.env` are found:
-
-`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
+Run it from the same working directory as the provider check so it finds the same settings and can look for `.env` in that directory or its parents.
 
 ```bash
 uv run "<skill-dir>/scripts/wit_write.py" --input spec.json

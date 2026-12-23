@@ -147,7 +147,11 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Set up a solution repo
 
-The `axiom-ado` skills read each solution's Azure DevOps settings from its `.teamwork/` folder, so no organization, project, or person is built into the plugin. In a repo that has no `.teamwork/`, run `/axiom-ado:init-solution` once. It fills `project.json` from the git remote and Azure DevOps, adds the design vault's name when the solution has one, adds a `team.json` for the people you name, and adds a version-check hook stub. It shows every file and writes nothing until you approve. Review the files and commit them. Running it again adds only what is missing and never overwrites a file. The one thing it will add to an existing `project.json` is a missing `vault` key, after showing the change.
+Run `/axiom-ado:init-solution` from your solution repository to set up `.teamwork/`. On first setup, confirm the GitHub or Azure DevOps provider suggested by `origin` or choose the other provider. Setup prepares `project.json` and offers a roster and a version-check hook stub. It previews every write and waits for approval. Review the resulting files and commit them.
+
+For GitHub, install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login --hostname github.com` or provide a credential through the CLI environment. Setup reports the effective login and credential source, checks repository visibility, and omits email from new public rosters. GitHub issue and pull request workflows will arrive in later releases.
+
+Repeat setup honors the saved provider, including Azure DevOps configured through the legacy `organization` field even when `origin` is on GitHub. Each solution has one provider for these skills. Selecting Azure DevOps keeps Azure DevOps work-item and board operations available. GitHub pull requests still use GitHub's own tools. Setup can add missing provider settings after approval, and linking only a vault needs no provider sign-in.
 
 A solution can override a default by adding the file below. Add one only when the solution's rules differ.
 

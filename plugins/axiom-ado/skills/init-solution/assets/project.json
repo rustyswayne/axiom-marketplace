@@ -1,4 +1,5 @@
 {
+  "provider": "ado",
   "organization": "<organization from the origin remote>",
   "projects": [
     {
