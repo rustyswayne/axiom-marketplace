@@ -79,7 +79,7 @@ Templates come from this plugin: `<skill-dir>/../../assets/vault/managed/_meta/t
 7. **Add the first log row:** ID `R01`, the date, what was written, why, and who asked.
 8. **Check** (section 9).
 
-**The implementation plan is not part of the hub.** It is its own part, `{slug}.plan.md`, with features and tasks. Once the design is accepted, hand over to `axiom-design:design-plan`. In a vault on schema 2.12.0 or later, new work can be changes instead: each names the design in `parent` and its place in `order`, and changes toward one goal may group under an epic. That is `axiom-design:change`.
+**A design holds no implementation plan,** in the hub or in a part. Once the design is accepted, the work is changes: each names the design in `parent` and its place in `order`, holds its own tasks, and may group with others toward one goal under an epic. Hand over to `axiom-design:change`.
 
 ## 5. Status
 
@@ -88,7 +88,7 @@ Status lives in the `status` property and nowhere else: no status tag, no `**Sta
 `draft` → `proposed` → `accepted` → `done`, plus `parked`, `dropped`, and `superseded`. The list comes from the schema file, and `uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema` prints it.
 
 - **To `proposed`:** every open question has an owner.
-- **To `accepted`:** check every claim the design relies on against documentation, source, or a quick test, especially platform and API behavior. This step is mandatory. Then settle with the engineer whether the design is one feature or an epic of several, because that is cheapest to decide here.
+- **To `accepted`:** check every claim the design relies on against documentation, source, or a quick test, especially platform and API behavior. This step is mandatory. Then settle with the engineer whether the design is one change or several, and whether several share one goal (an epic), because that is cheapest to decide here.
 - **Say when it was not read line by line.** A note accepted without a line-by-line review, such as one in a batch, gets `reviewed: partial`. The review queue lists it until someone reads it and sets `full` or removes the property.
 - **Breaking items get their own yes.** Before a status change, list each note that supersedes another, or moves, removes, or retires something people see. Say in plain words what changes for them: what they lose, see move, or must redo. Ask for a yes on each one. Notes that only add may be accepted together.
 - **Every status change** gets one log row.

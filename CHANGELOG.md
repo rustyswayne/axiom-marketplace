@@ -36,6 +36,13 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.0.0 — 2026-12-23
+
+- **Removed:** the `design-plan` skill, its checker, and the plan template. Plan work with `axiom-design:change`, and group changes toward one goal under an epic.
+- Vault schema 2.13.0: a design has no implementation plan. The term `task (change)` replaces `task (plan)`, and `feature (plan)` is gone.
+- To move a vault, run `axiom-design:vault-update`. It lists `plan.md`, `feature (plan).md`, and `task (plan).md` as stale; delete them once no note links to them. An old `.plan` part still passes lint. Write its unbuilt work as changes, then set it `superseded`.
+- `vault-upgrade` still copies a legacy plan section as written, so no text is lost.
+
 ### 1.13.2 — 2026-12-22
 
 - Skills call the shared `scripts/` and `assets/` as `<skill-dir>/../../...`, which the agent replaces with the skill's folder. They no longer rely on a variable only Claude Code fills in, and a command cannot resolve against the working folder.

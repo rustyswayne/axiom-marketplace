@@ -1,6 +1,6 @@
 ---
 type: design
-schema: "2.12.0"
+schema: "2.13.0"
 status: draft
 summary: 
 owner: 
@@ -34,7 +34,6 @@ One part per topic that has its own acceptance criteria or its own owner. The hu
 | Part | Summary |
 |---|---|
 | [[{{title}}.part-slug]] | |
-| [[{{title}}.plan]] | Implementation plan: features and tasks |
 
 ## Work
 The changes that name this design in `parent`, grouped by epic, with their status, task counts, and needs. This table is live; nobody edits it. `vault.py work <design>` prints it outside Obsidian, with what can start.

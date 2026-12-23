@@ -1397,11 +1397,27 @@ class WorkViews(TempVault):
         self.assertIn("![[design-work.base]]", (templates / "design.md").read_text(encoding="utf-8"))
         self.assertIn("![[epic.base]]", (templates / "epic.md").read_text(encoding="utf-8"))
 
+    def test_nothing_the_kit_ships_asks_for_a_plan(self):
+        managed = ASSETS / "managed"
+        self.assertFalse((managed / "_meta" / "templates" / "plan.md").exists())
+        for path in managed.rglob("*.md"):
+            if path.name != "schema.md":  # the schema says what became of plans
+                with self.subTest(note=path.name):
+                    self.assertNotRegex(path.read_text(encoding="utf-8"), r"\.plan\]\]|\(plan\)|[Ii]mplementation plan")
+
+    def test_a_plan_part_from_before_still_passes_lint(self):
+        note(self.root, "50-designs/report/report.md", 'type: design\nschema: "2.12.0"\nstatus: accepted\nsummary: Report.\ncreated: 2026-12-10')
+        note(self.root, "50-designs/report/report.plan.md",
+             'type: part\nschema: "2.5.0"\nstatus: superseded\nsummary: Plan.\nparent: "[[report]]"\ncreated: 2026-12-10')
+        code, lines = self.lint()
+        self.assertEqual(code, 0, lines)
+        self.assertNotIn("report.plan", " ".join(lines))
+
     def test_migrate_adds_the_work_section_to_an_open_design_once_and_leaves_a_finished_one(self):
         open_hub = note(self.root, "50-designs/report/report.md", 'type: design\nschema: "2.5.0"\nstatus: accepted\nsummary: Report.\ncreated: 2026-12-10')
         done = note(self.root, "50-designs/old/old.md", f'type: design\nschema: "2.5.0"\nstatus: {vault.SHIPPED}\nsummary: Old.\ncreated: 2026-12-10')
         out = run(self.root, "migrate")[1]
-        self.assertIn("50-designs/report/report.md: 2.5.0 -> 2.12.0 (adds the Work section)", out)
+        self.assertIn("50-designs/report/report.md: 2.5.0 -> 2.13.0 (adds the Work section)", out)
         text = open_hub.read_text(encoding="utf-8")
         self.assertEqual(text.count("![[design-work.base]]"), 1)
         self.assertNotIn("design-work", done.read_text(encoding="utf-8"))

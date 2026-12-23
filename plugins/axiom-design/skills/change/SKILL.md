@@ -1,6 +1,6 @@
 ---
 name: change
-description: "Write and build a change in a schema v2 design vault: the tasks that merge as one pull request, as a note in 55-changes/{slug}/ with one note per task in tasks/. Size a change by its outcome and propose two when a request has two, name the notes it alters (or none), plan the tasks with the tasks each one needs, and while building say which tasks can start, mark a task done only with its commit, and write a note for any new task before starting it. Say where the change stands in one line after each commit. Use when: someone asks for a change, wants to plan or start work in the vault, asks where the work stands, finds new work while building, or a review finding needs a task. Activates for change, new change, plan the tasks, task board, where are we, next task, which tasks can start, tasks in parallel, blocked task, found a task, review finding, epic, start C1, work of a design, 55-changes, vault.py tasks, vault.py work. Not for designs in 50-designs (axiom-design:design-docs), plan parts of existing designs (axiom-design:design-plan), or capabilities (axiom-design:capability)."
+description: "Write and build a change in a schema v2 design vault: the tasks that merge as one pull request, as a note in 55-changes/{slug}/ with one note per task in tasks/. Size a change by its outcome and propose two when a request has two, name the notes it alters (or none), plan the tasks with the tasks each one needs, and while building say which tasks can start, mark a task done only with its commit, and write a note for any new task before starting it. Say where the change stands in one line after each commit. Use when: someone asks for a change, wants to plan or start work in the vault, asks where the work stands, finds new work while building, or a review finding needs a task. Activates for change, new change, implementation plan, break down the design, plan the tasks, task board, where are we, next task, which tasks can start, tasks in parallel, blocked task, found a task, review finding, epic, start C1, work of a design, 55-changes, vault.py tasks, vault.py work. Not for designs in 50-designs (axiom-design:design-docs) or capabilities (axiom-design:capability)."
 ---
 
 # Change
@@ -123,4 +123,4 @@ Report the notes written, the one line from `vault.py tasks`, and any task added
 
 - Closing a change: updating the notes it names, the three answers, and the release note. That is `axiom-design:vault-close`.
 - Writing a capability or its parts: `axiom-design:capability`.
-- Designs in `50-designs/`, and their plan parts: `axiom-design:design-docs` and `axiom-design:design-plan`.
+- Designs in `50-designs/`: `axiom-design:design-docs`.
