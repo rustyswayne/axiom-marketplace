@@ -1,5 +1,5 @@
 ---
-schema_version: 2.12.0
+schema_version: 2.13.0
 ---
 
 # Vault schema v2
@@ -42,7 +42,6 @@ No `_archive/`. Files never move when status changes. The views of designs, deci
 | Epic | `{slug}` (folder of the same name) | `report-rework/report-rework.md` |
 | Release note | `{change}-release` | `missing-objects-release.md` |
 | Log | `{design-slug}.log` | `vault-v2.log.md` |
-| Implementation plan (a part of the design) | `{design-slug}.plan` | `vault-v2.plan.md` |
 | UX flow (parts of the design) | `{design-slug}.ux` for the UX hub, `{design-slug}.ux-{n}-{stage}` for a stage note | `vault-v2.ux-3-content.md` |
 | Term | the word; context in parentheses if needed | `stage (ux flow).md` |
 | Everything else | `{slug}` | `communication-style.md` |
@@ -119,11 +118,9 @@ Each note is written so a reader can stop at any depth. Read from the top: the s
 - Link by note name only (`[[note]]`), never by path. No property holds a path. An embed of a `90-views/` file is the one exception, by path or by its file name (`![[change-tasks.base]]`).
 - Follow the vault's communication-style principle, if it has one.
 
-## 8. Plans
+## 8. Work
 
-A design's implementation plan is its own part, `{design-slug}.plan`, never a section of the hub. It lists **features** (each one a unit of work with a stated scope that deploys alone: one ADO work item, one branch, one PR) and their **tasks** (each one a commit). A design with more than one feature is an **epic**. Size is settled in design review by scope, not counted. The plan holds no dates, estimates, or progress; ADO holds the state of the work.
-
-New work can use a `change` in `55-changes/` instead: the tasks that merge as one pull request, each task its own note under `tasks/`, in `order`, naming the tasks it needs. `vault.py tasks <change>` prints where it stands. A change names its design in `parent` and its place among the design's changes in `order`. Changes toward one goal may name an `epic` note, which lives in `55-changes/` and lists them in order. A plan part keeps working for designs already written.
+All work is a `change` in `55-changes/`: the tasks that merge as one pull request, each task its own note under `tasks/`, in `order`, naming the tasks it needs. `vault.py tasks <change>` prints where it stands. A change names its design in `parent` and its place among the design's changes in `order`. Changes toward one goal may name an **epic**, a note that lives in `55-changes/` and lists them in order. A design holds no implementation plan, in its hub or in a part.
 
 ## 9. Managed and seeded files
 
@@ -154,6 +151,8 @@ New work can use a `change` in `55-changes/` instead: the tasks that merge as on
 **A change holds a written table of its tasks.** From 2.11.0 the Tasks section of a change has a table with a row per task: its ID, a link to the task note, its intent, and the tasks it needs. A reason may follow a need, as in "T3: same file", and needs are separated by commas; lint reads only the ID that starts each one, so a reason may name another task. `vault.py tasks <change> --table` prints the table from the task notes, and lint warns when a row is missing, names a note that is not a task of the change, or lists other needs than the task note. Under it the change embeds `change-tasks.base`, the same tasks with status and commit. An open change brought forward by `migrate` gets the warning until the table is written.
 
 **Epics, and a change's design.** From 2.12.0 a change has `parent` (its design, or empty), `order` (its place among its design's changes), and `epic` (its epic, or empty). A new type, `epic`, holds one goal: its design in `parent`, its changes in order, and a status that follows theirs. It lives in `55-changes/{slug}/`, with no `tasks/` folder. Lint fails a `parent` that is not a design, an `epic` that is not an epic, and an open change that shares its `order` with any change of its design, closed ones included, so a short name such as `C3` never means two changes. It warns when a change and its epic name different designs, and when an epic's status differs from what its changes give: `proposed` while none is past `proposed`, or when it has none; `ready` when one is `ready` and none has started; `in-progress` when one is `in-progress` or `closed` and work remains; `closed` when all are `closed` or `dropped` and one is `closed`; `dropped` when all are `dropped`. These rules apply to a note stamped 2.12.0 or later. `migrate` adds the three properties, empty, to an open change; a closed change keeps its stamp. It adds a `## Work` section that embeds `design-work.base` to an open design hub that has none.
+
+**Plans gave way to changes.** From 2.13.0 a design has no implementation plan, and the plan template and the terms `feature (plan)` and `task (plan)` are gone; `task (change)` replaces the second. A `.plan` part written before is an ordinary part: it still passes lint, and `migrate` leaves its text alone. Write the work it still holds as changes, then set the part `superseded`.
 
 **A type whose meaning changed.** From 2.6.0 a `change` is the tasks that merge as one pull request. `migrate` moves each v2 change request (`CHG-nnn` in `10-project/`) to `55-changes/{name}/` and maps its status. An open one is rewritten: its ask becomes the outcome, and its text is kept under Evidence. A finished or rejected one keeps its text and its stamp.
 
