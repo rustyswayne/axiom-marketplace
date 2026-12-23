@@ -24,6 +24,8 @@ jobs:
         run: uv run scripts/test_install.py
       - name: Test the work-item write helper
         run: uv run scripts/test_wit_write.py
+      - name: Test repository provider discovery
+        run: uv run scripts/test_resolve_provider.py
       - name: Test the vault kit
         run: uv run scripts/test_vault.py
       - name: Test the UX flow scripts in both layouts

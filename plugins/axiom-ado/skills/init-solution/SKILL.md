@@ -13,17 +13,19 @@ Set up the current repository's `.teamwork/` files. Preview every proposed write
 2. Read `.teamwork/project.json` when it exists. If it is invalid JSON or is not an object, ask the engineer to fix it before continuing.
 3. Check for `.teamwork/team.json`, `.teamwork/hooks/check_version_bump.py`, and `.teamwork/databricks.json`. Existing files stay in place. Workflow and template overrides are maintained by the solution.
 
+If the engineer only wants to link a vault, or `axiom-design:vault-init` supplies the vault name for linking, go directly to steps 4 and 7. Preview only the addition of `vault` to `project.json`, or a new file containing only that key. This path needs no provider choice, remote lookup, or provider credentials.
+
 ## 2. Select the provider
 
 1. Read `git remote get-url origin`. Match the actual host and path, including Git's `git@host:path` syntax. A `github.com` remote with an owner and repository suggests GitHub. The [Azure DevOps origin forms](references/ado.md#resolve-the-repository) suggest Azure DevOps.
-2. Honor an existing `provider` of `github` or `ado`. If it is absent and a top-level `organization` is present, keep Azure DevOps. If a recognized origin conflicts with the saved provider, explain the mismatch and stop. If the explicit value is invalid, report it and stop. If there is no saved provider or recognized origin, ask which provider to use.
+2. Honor an existing `provider` of `github` or `ado`. If it is absent and a top-level `organization` is present, keep Azure DevOps. If the explicit value is invalid, report it and stop. When the remote suggests another provider, explain which saved provider will be used and continue. If there is no saved provider, ask the engineer to confirm the suggested provider or choose the other one before collecting settings. With no suggestion, ask which provider to use.
 3. Open the reference for the selected provider and follow it to collect the settings and roster. [GitHub](references/github.md) uses `gh`. [Azure DevOps](references/ado.md) uses the `azure-devops` MCP server for project and roster details.
 
 ## 3. Prepare project settings
 
 - For a missing `project.json`, use the selected provider's project shape.
 - Preserve every existing field. An existing legacy Azure DevOps file works through `organization` and needs no provider backfill. For GitHub, if neither `provider` nor `organization` is present, add `"provider": "github"` and a `github` block if one is absent. Keep any existing GitHub block. If the saved GitHub provider has missing or incomplete settings, or if the saved repository conflicts with the repository you verified, ask the engineer to correct the settings before continuing.
-- If Azure DevOps was selected for an existing file with neither `provider` nor `organization`, show the Azure DevOps settings it needs and ask the engineer to add those settings before continuing. Preserve the file during setup.
+- For Azure DevOps, use the [Azure DevOps reference](references/ado.md) to collect missing `organization` and `projects` keys. If neither `provider` nor `organization` was present, also add `"provider": "ado"`. Include those additions in the approval preview. Preserve every existing key, including the vault link and any overrides. If existing Azure DevOps fields are incomplete or inconsistent with the selected project, ask the engineer to correct them before writing.
 - The optional `vault` key can be added if it is absent. Keep every other existing setting and leave existing rosters, hooks, and overrides untouched.
 
 ## 4. Name the design vault (optional)
@@ -62,7 +64,7 @@ Skip the file when any of these conditions applies. State the reason in the prev
 
 ## 7. Preview and write
 
-1. List files as new, updated, or skipped. Show the full content of every new file and the before-and-after lines for every addition to `project.json`.
+1. List files as new, updated, or skipped. Show the full content of every new file and the before-and-after lines for every addition to `project.json`. In vault-only mode, stop if the file already has a vault link.
 2. Ask the engineer to approve, edit, or cancel. After an edit, show the updated preview and ask again. Canceling leaves the files unchanged.
 3. Recheck the files before writing. If any changed since the preview, refresh the preview and ask again. Write only the approved content.
 4. Tell the engineer to review and commit the approved `.teamwork/` files in the solution repository.

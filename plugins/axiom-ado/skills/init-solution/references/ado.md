@@ -8,9 +8,9 @@ Parse `git remote get-url origin` into organization, project, and repository. Th
 - `https://dev.azure.com/{org}/{project}/_git/{repo}`
 - `git@ssh.dev.azure.com:v3/{org}/{project}/{repo}`
 
-If setup selected Azure DevOps but origin did not identify the repository, ask for the organization, project, and repository. For a new project file, follow the next section. For an existing project file, follow the shared settings rules and collect repository details only if needed for a missing roster.
+Use saved Azure DevOps organization, project, and repository values when available. If setup needs a value that neither the saved settings nor the remote identifies, ask for it. An `origin` on another host leaves the saved Azure DevOps settings usable. A complete existing project file needs no project lookup to add a hook or vault link.
 
-## Fill a new project file
+## Collect missing project settings
 
 The shape is in [`assets/project.json`](../assets/project.json). Use the `azure-devops` MCP server (`mcp__azure-devops__{tool}`) for the rest:
 
@@ -22,7 +22,7 @@ The shape is in [`assets/project.json`](../assets/project.json). Use the `azure-
 6. **Board column field and in-progress column:** the Kanban column field is a per-board reference name that looks like `WEF_{guid}_Kanban.Column`. Read one work item that is on the board with `wit_work_item` `get` and `expand: "Fields"`, and find the field name that ends in `_Kanban.Column`. If there is not exactly one such field, or no work item to read, ask for it. Ask for the name of the column that means "in progress", and offer `In Progress` as the default
 7. Set `default: true` on the project, repository, and board, and `branchPattern` to `{story-id}-{slug}`
 
-The template sets `"provider": "ado"`. Keep the existing Azure DevOps shape and defaults.
+The template sets `"provider": "ado"`. For an existing file, collect only the values needed for missing keys under the shared settings rules. Preserve the Azure DevOps shape and defaults.
 
 ## Fill a missing roster
 

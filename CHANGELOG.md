@@ -8,6 +8,7 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 - `init-solution` sets up GitHub and Azure DevOps repositories and previews changes before writing them.
 - Workflow skills check the configured provider before contacting a repository service. Existing Azure DevOps settings still work through `organization`.
+- Setup keeps a saved provider when the remote host differs. Vault linking works without provider sign-in, and workflows find shared settings in parent directories.
 
 ### 1.5.1 — 2026-12-22
 

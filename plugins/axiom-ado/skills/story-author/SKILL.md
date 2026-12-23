@@ -23,13 +23,13 @@ This skill activates when the user asks to:
 
 ## Resolve the provider first
 
-Before running this workflow, find the checkout root with `git rev-parse --show-toplevel` and run the provider check from that root. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the working directory at the checkout root.
+Run the provider check from the current working directory so it can find the nearest solution settings. `<skill-dir>` stands for this skill's folder. Replace it with its absolute path and keep the current working directory.
 
 ```bash
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check exits successfully and prints `ado`. Otherwise report its guidance and stop before contacting a repository service. If the check itself cannot run, report the error and stop.
+Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
 ## Prerequisites
 
@@ -137,9 +137,7 @@ Build a JSON spec with one or more `operations` and pass it with `--input` (or o
 ]}
 ```
 
-Then run it from the repo root, so `.teamwork/project.json` and `.env` are found:
-
-`<skill-dir>` stands for this skill's folder. Replace it with that folder's absolute path, and do not `cd` there.
+Run it from the same working directory as the provider check so it finds the same settings and can look for `.env` in that directory or its parents.
 
 ```bash
 uv run "<skill-dir>/scripts/wit_write.py" --input spec.json

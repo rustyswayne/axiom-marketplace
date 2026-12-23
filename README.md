@@ -147,11 +147,11 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Set up a solution repo
 
-Run `/axiom-ado:init-solution` from your solution repository to set up `.teamwork/`. Setup suggests GitHub or Azure DevOps from `origin`, prepares `project.json`, and offers a roster and a version-check hook stub. It previews every write and waits for approval. Review the resulting files and commit them.
+Run `/axiom-ado:init-solution` from your solution repository to set up `.teamwork/`. On first setup, confirm the GitHub or Azure DevOps provider suggested by `origin` or choose the other provider. Setup prepares `project.json` and offers a roster and a version-check hook stub. It previews every write and waits for approval. Review the resulting files and commit them.
 
 For GitHub, install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login --hostname github.com` or provide a credential through the CLI environment. Setup reports the effective login and credential source, checks repository visibility, and omits email from new public rosters. GitHub issue and pull request workflows will arrive in later releases.
 
-Existing Azure DevOps projects can keep using the `organization` field. Repeat setup preserves existing files and settings. It can add missing GitHub provider settings or a missing vault name to `project.json` after approval.
+Repeat setup honors the saved provider, including Azure DevOps configured through the legacy `organization` field even when `origin` is on GitHub. Each solution has one provider for these skills. Selecting Azure DevOps keeps Azure DevOps work-item and board operations available. GitHub pull requests still use GitHub's own tools. Setup can add missing provider settings after approval, and linking only a vault needs no provider sign-in.
 
 A solution can override a default by adding the file below. Add one only when the solution's rules differ.
 
