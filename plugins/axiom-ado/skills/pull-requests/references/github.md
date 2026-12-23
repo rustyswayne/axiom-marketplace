@@ -1,0 +1,94 @@
+# Pull Requests on GitHub
+
+The lifecycle steps and shared rules are in the skill's `SKILL.md`. The sections below carry out its steps on GitHub. `{story-id}` is the issue number.
+
+## Prerequisites
+
+- Read `github.owner`, `github.repo`, and `github.branchPattern` from the settings file. Pass `--repo github.com/{owner}/{repo}` to every `gh pr` and `gh issue` command
+- Read the default branch from GitHub. It is not stored in the settings:
+
+  ```bash
+  gh repo view github.com/{owner}/{repo} --json defaultBranchRef --jq .defaultBranchRef.name
+  ```
+
+- The base branch is the default branch, unless the user names another. If the default branch cannot be read, use only a base the user named, and say that the default branch and the issue link are unverified
+- Read `team.json` beside the settings file when assigning reviewers, to resolve `githubLogin`
+
+## Permission Errors (403)
+
+On a 403, or "Resource not accessible by personal access token", from `gh` or `git push`: name the permission the token lacks, and stop. Do not retry, switch accounts, sign in again, or change `GH_TOKEN` or `GITHUB_TOKEN`.
+
+| Failed step | Fine-grained token permission |
+|---|---|
+| Push | Contents: write |
+| Create or edit a PR, request a reviewer | Pull requests: write |
+| Read the linked issue | Issues: read |
+| Read checks | Actions: read and Commit statuses: read |
+| Merge | Contents: write and Pull requests: write |
+
+A classic token needs the `repo` scope. If the error names a different permission, report that one.
+
+## Create Pull Request (Step 3)
+
+Write the description with the file tool to a new temporary file **outside the repository** (the operating system's temporary folder), so quotes and line breaks survive in every shell and the file is never committed.
+
+```bash
+gh pr create --repo github.com/{owner}/{repo} --base {base-branch} --head {branch-name} --title "[#{story-id}] {descriptive title}" --body-file "{body-file}"
+```
+
+- Add `--draft` for work in progress, with `[WIP]` at the start of the title
+- Delete the temporary file after the command succeeds
+- There is no work-item transition to turn on. When the PR opens, tell the user that merging into the default branch is expected to close issue `#{story-id}`. For another base, say that the issue **will not be linked or closed**
+
+## Link Work Item (Step 4)
+
+- The link is the `Resolves #{story-id}` line in the description. GitHub reads it only when the PR targets the default branch
+- **Verify the link** on a default-branch PR, and check that the issue number is listed:
+
+  ```bash
+  gh pr view {pr-number} --repo github.com/{owner}/{repo} --json baseRefName,closingIssuesReferences
+  ```
+
+- If it is not listed, check that the description has the line and that `gh issue view {story-id} --repo github.com/{owner}/{repo}` finds an issue, then read the PR again. If it is still missing, tell the user the issue is not linked
+- On another base, do not expect a link. Say that the issue will not be linked or closed
+
+## Assign Reviewers (Step 5)
+
+1. To find the PR author, match the login from `gh api --hostname github.com user --jq .login` against `githubLogin`, ignoring case. If that finds no member, match `git config user.email` against `email`, which a public repo's roster may omit. If neither matches, ask who the author is in the roster
+2. After the user confirms the reviewer, request the review with that member's `githubLogin`:
+
+   ```bash
+   gh pr edit {pr-number} --repo github.com/{owner}/{repo} --add-reviewer {githubLogin}
+   ```
+
+3. Verify with `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json reviewRequests,latestReviews`
+4. If a member or note owner has no `githubLogin`, ask for it. Never guess a login
+
+### Working Alone
+
+When the roster has nobody but the author, ask who should review. Only if the user says nobody, add the line "Merged without an independent review." to the description. This replaces the independent reviewer that the skill otherwise requires, and it does not approve the merge.
+
+For an open PR, read its current description (`gh pr view {pr-number} --repo github.com/{owner}/{repo} --json body --jq .body`), write it with the added line to a temporary file outside the repository, and run `gh pr edit {pr-number} --repo github.com/{owner}/{repo} --body-file "{body-file}"`. Delete the file afterward.
+
+## Merge (Step 6)
+
+1. Wait for the checks to finish and pass:
+
+   ```bash
+   gh pr checks {pr-number} --repo github.com/{owner}/{repo} --watch
+   ```
+
+   Do not merge while a check is pending (exit code 8), failed, or canceled. If `gh` reports no checks, they may not have started: wait briefly and run it again. If there are still none and the repo's workflows should run on this PR, stop and tell the user. Otherwise say that no checks ran
+2. Read the head commit: `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json headRefOid,isDraft,reviewDecision`. A draft cannot be merged
+3. Show the PR number, base branch, check results, and review state, and ask the user to approve the merge. **Never merge without that explicit approval.** A request to create or prepare the PR is not approval
+4. Merge the commit whose checks you showed:
+
+   ```bash
+   gh pr merge {pr-number} --repo github.com/{owner}/{repo} --merge --delete-branch --match-head-commit {headRefOid}
+   ```
+
+   Never use `--auto` or `--admin`. With nothing blocking the merge, `--auto` can merge at once without waiting for checks
+5. Confirm that `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json state` reports `MERGED`. If the base uses a merge queue and the PR is only queued, say so and do not hand over the close yet
+6. On a default-branch PR, read `gh issue view {story-id} --repo github.com/{owner}/{repo} --json state` and report whether the issue closed. Do not close it by hand. On another base, say that the issue was not linked or closed
+
+With `--repo`, `gh` leaves the local branch in place.
