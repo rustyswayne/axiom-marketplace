@@ -8,7 +8,7 @@ Claude Code keeps the installed copy in `~/.claude/plugins/`. **Don't edit it**,
 
 | Plugin | Skills | For |
 |---|---|---|
-| `axiom-design` | `design-docs`, `ux-flow`, `ux-flow-trace-check`, `design-plan`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, `vault-close` | Design docs and ADRs, the staged UX flow, and implementation plans (features and tasks, by scope) in a design vault (Obsidian), plus setting up, refreshing, checking, querying, and briefing from a schema v2 vault, and keeping its vocabulary consistent |
+| `axiom-design` | `design-docs`, `ux-flow`, `ux-flow-trace-check`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, `vault-close` | Design docs and ADRs, the staged UX flow, and changes with their tasks in a design vault (Obsidian), plus setting up, refreshing, checking, querying, and briefing from a schema v2 vault, and keeping its vocabulary consistent |
 | `axiom-engineering` | `code-review`, `git-workflow`, `python-quality` | Code review, git branching and commits, and Python quality standards, in any repo |
 | `axiom-ado` | `ado-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, `init-solution` | Azure DevOps boards, PRs, branching, and work-item authoring, in any repo that has a `.teamwork/` folder |
 | `axiom-databricks` | `databricks-query-policy` | A solution's own Databricks query rules: its profile and warehouse, query policies, and sensitive results. Everything else Databricks comes from the official `databricks` plugin |
@@ -107,7 +107,7 @@ Remove-Item -Recurse -Force "$HOME\.claude\skills\ux-flow", "$HOME\.claude\skill
 Start a new Claude Code session in any folder, then:
 
 1. Run `/plugin`. Under **Installed**, each plugin you installed from `axiom` shows version `1.0.0` or later.
-2. Type `/axiom-design:` and check that `design-docs`, `ux-flow`, `ux-flow-trace-check`, `design-plan`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, and `vault-close` are listed. Type `/axiom-engineering:` and check that `code-review`, `git-workflow`, and `python-quality` are listed. Type `/axiom-ado:` and check that `ado-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, and `init-solution` are listed. Type `/axiom-databricks:` and check that `databricks-query-policy` is listed. Type `/axiom-comms:` and check that `comms` is listed.
+2. Type `/axiom-design:` and check that `design-docs`, `ux-flow`, `ux-flow-trace-check`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, and `vault-close` are listed. Type `/axiom-engineering:` and check that `code-review`, `git-workflow`, and `python-quality` are listed. Type `/axiom-ado:` and check that `ado-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, and `init-solution` are listed. Type `/axiom-databricks:` and check that `databricks-query-policy` is listed. Type `/axiom-comms:` and check that `comms` is listed.
 3. If you installed `axiom-design`, ask Claude to run the formatting check on any note in your vault. It runs `uv run ".../axiom-design/.../scripts/check_md_format.py"` and prints `[OK] Formatting OK.` or a list of findings.
 4. If you will use `story-author`, run its helper. It should print usage, not an error:
 

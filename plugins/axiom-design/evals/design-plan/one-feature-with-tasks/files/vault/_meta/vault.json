@@ -1,6 +1,0 @@
-{
-  "schemaVersion": "2.1.0",
-  "project": "bed-board",
-  "areas": ["export", "alerts"],
-  "roles": ["architect", "developer", "operations"]
-}

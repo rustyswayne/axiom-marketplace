@@ -30,8 +30,6 @@ jobs:
         run: uv run scripts/test_vault.py
       - name: Test the UX flow scripts in both layouts
         run: uv run scripts/test_ux_flow.py
-      - name: Test the plan check
-        run: uv run scripts/test_plan_check.py
       - name: Test the comms session hook
         run: uv run scripts/test_comms.py
       - name: Test the legacy vault upgrade
