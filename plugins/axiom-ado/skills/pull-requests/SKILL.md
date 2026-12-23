@@ -26,11 +26,7 @@ uv run "<skill-dir>/../../scripts/resolve_provider.py"
 
 Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
-## Prerequisites
-
-- Read `.teamwork/project.json` to resolve `{repoGuid}`, `{project}`, the project GUID, and the target branch.
-- Read `.teamwork/team.json` when assigning reviewers, to resolve `adoId` from short names
-- The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-ado:ado-project`
+Only after the check succeeds, read [references/ado.md](references/ado.md) before starting the lifecycle. It holds the prerequisites, the PR calls, the description limit, and the merge and work-item settings.
 
 ## PR Lifecycle
 
@@ -72,25 +68,20 @@ The draft is kept current through review. After the merge, `axiom-design:vault-c
 
 ### 3. Create Pull Request
 
-Call `repo_pull_request_write` with `action: "create"` and:
+Create it as the provider reference describes, with:
 
-- `repositoryId`: `{repoGuid}` from `project.json`
-- `sourceRefName`: `refs/heads/{branch-name}`
-- `targetRefName`: `refs/heads/main`, unless the user names another branch
-- `title`: `[#{story-id}] {descriptive title}`
-- `description`: summary of changes, testing notes, and the work item written as `Resolves #{story-id}`. When the PR completes, ADO moves the story to `Resolved`; a person moves it to `Closed`. The limit is 4,000 characters. For a change, build it from the change: the outcome from its TL;DR, the three Close answers, and its Delta. When the Delta would pass 4,000 characters, leave it out and post it as the PR's first comment thread
-- `workItems`: the story ID, as a space-separated string if more than one
-- `isDraft`: `true` for work in progress, with `[WIP]` at the start of the title
-- **Work-item transition on.** Only `az repos pr create` turns it on at create: pass `--transition-work-items true`, and check that `completionOptions.transitionWorkItems` is `true` in its output. The MCP `create` action has no such field, and a separate update may not keep completion options without autocomplete, so on the MCP path the PR starts with it off. Either way, setting autocomplete rewrites the completion options: the merge step below sets `transitionWorkItems: true` again, and a person completing in the web page keeps "Complete associated work items" ticked. Say so to the user when the PR opens
+- The target branch `main`, unless the user names another branch
+- The title `[#{story-id}] {descriptive title}`
+- A description with a summary of changes, testing notes, and `Resolves #{story-id}`, within the provider's limit. For a change, build it from the change: the outcome from its TL;DR, the three Close answers, and its Delta
+- A draft for work in progress, with `[WIP]` at the start of the title
+- Work-item transition turned on as the reference describes. Tell the user what it says to when the PR opens
 
 ### 4. Link Work Item (Required)
 
-Every PR must be linked to its parent ADO user story. The `#{story-id}` mention in the description is not enough.
+Every PR must be linked to its parent user story. The `#{story-id}` mention in the description is not enough.
 
 - Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, ask the user before creating the PR
-- Pass `workItems` at create time. ADO creates the link itself
-- **Verify the link:** call `repo_pull_request` `get` with `includeWorkItemRefs: true` and check that the work item is listed. A PR made through `az repos pr create` silently ignores `--work-items`, so check there too
-- Only if the link is missing, call `wit_work_item_link_write` with `action: "link_to_pull_request"`, `workItemId`, `pullRequestId`, `repositoryId`, and `projectId`. Calling it when the link already exists returns `Relation already exists`; skip it then
+- Link the work item and verify the link as the provider reference describes
 
 ### 5. Assign Reviewers
 
@@ -98,15 +89,14 @@ Every PR must be linked to its parent ADO user story. The `#{story-id}` mention 
 2. From the remaining members, recommend one, preferring role `Principal Engineer`. If the author is the only Principal Engineer, recommend another member and say why
 3. If no one else is on the roster, say that no independent reviewer is available, and ask the user who should review. Do not recommend the author
 4. Present the recommendation first, with the rest of the roster as alternatives
-5. Once the user confirms, look up the chosen reviewer's `adoId`
-6. Call `repo_pull_request_write` with `action: "update_reviewers"`, `reviewerAction: "add"`, and `reviewerIds`
-7. For a change, also add the `owner` of each note the change names in `changes` (a change may name none), by matching the owner's name in `.teamwork/team.json`. The author is still left out. An owner who is not on the roster is named in the reply as someone to ask; never guess an `adoId`
+5. Once the user confirms, look up the chosen reviewer's ID and add them, as the provider reference describes
+6. For a change, also add the `owner` of each note the change names in `changes` (a change may name none), by matching the owner's name in `.teamwork/team.json`. The author is still left out. An owner who is not on the roster is named in the reply as someone to ask; never guess an ID
 
 At least one independent reviewer must be assigned before merge.
 
 ### 6. Merge
 
-Only when the user confirms the merge, call `repo_pull_request_write` with `action: "update"`, `autoComplete: true`, `mergeStrategy: "NoFastForward"`, `deleteSourceBranch: true`, and `transitionWorkItems: true`. The PR completes as soon as its branch policies pass. Never merge locally and push `main`. Do not close the story: the `Resolves` line moves it to `Resolved`, and a person closes it. Then update local `main` as described in `axiom-engineering:git-workflow`.
+Only when the user confirms the merge, merge as the provider reference describes. Never merge locally and push `main`. Do not close the story. Then update local `main` as described in `axiom-engineering:git-workflow`.
 
 For a change, once the PR has completed, hand over to `axiom-design:vault-close`, which applies the close: the notes the change names, the release note, and `closed`.
 
@@ -121,7 +111,3 @@ Defaults, which apply to every repo:
 - Draft PRs for work in progress
 
 If `.teamwork/workflows/git/create-pr.md` exists, apply its rules on top of these defaults. It is optional, and a solution adds it only when its rules differ.
-
-## Vote Values
-
-The vote values are in `axiom-ado:ado-project`.

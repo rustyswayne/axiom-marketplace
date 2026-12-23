@@ -5,7 +5,7 @@ description: "Structured pull request code review process for Azure DevOps: seve
 
 # PR Reviews Skill
 
-Structured code review process for Azure DevOps pull requests. The general review method (what to look for, how to word findings) is `axiom-engineering:code-review`; this skill adds the ADO mechanics and the checklists below.
+Structured code review process for Azure DevOps pull requests. The general review method (what to look for, how to word findings) is `axiom-engineering:code-review`; this skill adds the checklists below and, in its provider reference, the ADO mechanics.
 
 ## When to Use This Skill
 
@@ -25,15 +25,13 @@ uv run "<skill-dir>/../../scripts/resolve_provider.py"
 
 Continue only if the check succeeds with `ado` on the first line. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
+Only after the check succeeds, read [references/ado.md](references/ado.md) before starting the review. It holds the PR, comment, and vote calls.
+
 ## Review Workflow
 
 ### 1. Read the PR
 
-1. Read `.teamwork/project.json` and resolve `{repoGuid}` and `{project}`.
-2. Call `repo_pull_request` `get` with `includeChangedFiles: true` and `includeWorkItemRefs: true` for the metadata (title, description, author), the changed files, and the linked story
-3. Call `repo_pull_request_thread` `list` for the existing comments
-
-The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-ado:ado-project`.
+Read the PR's metadata, changed files, linked story, and existing comments, as the provider reference describes.
 
 ### 2. Load Quality Standards
 
@@ -56,7 +54,7 @@ For each changed file:
 
 ### 4. Post Comments
 
-Call `repo_pull_request_thread_write` with `action: "create"` for each finding. For a comment on a file, pass `filePath` and the right-file line and offset fields. If the PR's changed-file data includes a `changeTrackingId` for the file, pass it as well. If it does not, post the comment without a file anchor and name the file and line in the text.
+Post one comment for each finding, as the provider reference describes.
 
 #### Severity Prefixes
 
@@ -70,21 +68,12 @@ Call `repo_pull_request_thread_write` with `action: "create"` for each finding. 
 
 #### Comment Formatting Rules
 
-- Use **actual newlines** in the `content` parameter. Do NOT use `\n` escape sequences: they render as a literal backslash-n in ADO
-- Markdown formatting works: bold, inline code (backticks), fenced code blocks
 - Keep each comment focused on a single finding
 - Include the file path and line reference when applicable
 
 ### 5. Vote
 
-After reviewing all changes, call `repo_pull_request_write` with `action: "vote"` and the appropriate `vote`:
-
-| `vote` value | When to use |
-|---|---|
-| `Approved` | No issues, or only minor suggestions |
-| `ApprovedWithSuggestions` | Minor issues that don't block merge |
-| `WaitingForAuthor` | Questions or minor bugs needing a response |
-| `Rejected` | Critical bugs, security issues, fundamental design problems |
+After reviewing all changes, vote as the provider reference describes.
 
 ## Review Checklist
 
