@@ -28,6 +28,8 @@ On a 403, or "Resource not accessible by personal access token", from `gh` or `g
 
 A classic token needs the `repo` scope. If the error names a different permission, report that one.
 
+GitHub offers no "Checks" permission for fine-grained tokens, so reading check runs on a private repository can fail with one even when it has every permission above. Say so, and that a classic token or a `gh auth login` sign-in is needed. Do not merge without reading the checks.
+
 ## Create Pull Request (Step 3)
 
 Write the description with the file tool to a new temporary file **outside the repository** (the operating system's temporary folder), so quotes and line breaks survive in every shell and the file is never committed.
@@ -54,7 +56,7 @@ gh pr create --repo github.com/{owner}/{repo} --base {base-branch} --head {branc
 
 ## Assign Reviewers (Step 5)
 
-1. To find the PR author, match the login from `gh api --hostname github.com user --jq .login` against `githubLogin`, ignoring case. If that finds no member, match `git config user.email` against `email`, which a public repo's roster may omit. If neither matches, ask who the author is in the roster
+1. To find the PR author of an open PR, read `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json author --jq .author.login` and match it against `githubLogin`, ignoring case. Only when there is no PR yet, the author is the active login, from `gh api --hostname github.com user --jq .login`; if that finds no member, match `git config user.email` against `email`, which a public repo's roster may omit. If nothing matches, ask who the author is in the roster
 2. After the user confirms the reviewer, request the review with that member's `githubLogin`:
 
    ```bash
@@ -72,23 +74,25 @@ For an open PR, read its current description (`gh pr view {pr-number} --repo git
 
 ## Merge (Step 6)
 
-1. Wait for the checks to finish and pass:
+1. Note the head commit before reading the checks: `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json headRefOid`
+2. Wait for the checks to finish and pass:
 
    ```bash
    gh pr checks {pr-number} --repo github.com/{owner}/{repo} --watch
    ```
 
    Do not merge while a check is pending (exit code 8), failed, or canceled. If `gh` reports no checks, they may not have started: wait briefly and run it again. If there are still none and the repo's workflows should run on this PR, stop and tell the user. Otherwise say that no checks ran
-2. Read the head commit: `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json headRefOid,isDraft,reviewDecision`. A draft cannot be merged
-3. Show the PR number, base branch, check results, and review state, and ask the user to approve the merge. **Never merge without that explicit approval.** A request to create or prepare the PR is not approval
-4. Merge the commit whose checks you showed:
+3. Read the PR again: `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json headRefOid,isDraft,reviewDecision,latestReviews,author,body`. If `headRefOid` differs from step 1, someone pushed: go back to step 1. A draft cannot be merged
+4. Require an independent approval, whether or not the repo's branch protection does: `latestReviews` has an `APPROVED` review from someone other than the author, and neither it nor `reviewDecision` shows `CHANGES_REQUESTED`, and `reviewDecision` is not `REVIEW_REQUIRED`. A requested reviewer or a comment review, including a self-review, is not approval. The only exception is the solo path under **Working Alone**, which needs its line in the description. Otherwise stop and say what is missing
+5. Show the PR number, base branch, check results, and review state, and ask the user to approve the merge. **Never merge without that explicit approval.** A request to create or prepare the PR is not approval
+6. Merge the commit whose checks you showed:
 
    ```bash
    gh pr merge {pr-number} --repo github.com/{owner}/{repo} --merge --delete-branch --match-head-commit {headRefOid}
    ```
 
    Never use `--auto` or `--admin`. With nothing blocking the merge, `--auto` can merge at once without waiting for checks
-5. Confirm that `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json state` reports `MERGED`. If the base uses a merge queue and the PR is only queued, say so and do not hand over the close yet
-6. On a default-branch PR, read `gh issue view {story-id} --repo github.com/{owner}/{repo} --json state` and report whether the issue closed. Do not close it by hand. On another base, say that the issue was not linked or closed
+7. Confirm that `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json state` reports `MERGED`. If the base uses a merge queue and the PR is only queued, say so and do not hand over the close yet
+8. On a default-branch PR, read `gh issue view {story-id} --repo github.com/{owner}/{repo} --json state` and report whether the issue closed. Do not close it by hand. On another base, say that the issue was not linked or closed
 
 With `--repo`, `gh` leaves the local branch in place.

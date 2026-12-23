@@ -46,6 +46,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.0.1 — 2026-12-23
+
+- `vault-close` reads the merge and approvals from GitHub in a GitHub repository, not only from Azure DevOps.
+
 ### 2.0.0 — 2026-12-23
 
 - **Removed:** the `design-plan` skill, its checker, and the plan template. Plan work with `axiom-design:change`, and group changes toward one goal under an epic.

@@ -101,7 +101,7 @@ At least one independent reviewer must be assigned before merge. The only except
 
 ### 6. Merge
 
-Only when the user confirms the merge, merge as the provider reference describes. Never merge locally and push `main` or another target branch. Do not close the story by hand. Then update local `main` as described in `axiom-engineering:git-workflow`.
+Only when the user confirms the merge, merge as the provider reference describes. Never merge locally and push `main` or another target branch. Do not close the story by hand. Then update the local copy of the PR's target branch, the way `axiom-engineering:git-workflow` describes for `main`.
 
 For a change, once the PR has completed, hand over to `axiom-design:vault-close`, which applies the close: the notes the change names, the release note, and `closed`.
 

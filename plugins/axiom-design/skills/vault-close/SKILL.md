@@ -49,7 +49,7 @@ Steps 6 and 7. Find what waits:
 uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close --pending
 ```
 
-For each line, check its branch or PR in git and ADO. Report the ones already merged.
+For each line, check its branch or PR in git and on the repo's provider: ADO, or GitHub with `gh pr view`. Report the ones already merged.
 
 6. **Write each note the change names.** Open it as it reads now, and apply the Delta to that text. Never paste a draft written before another close changed it. On a capability part, set `verified` to today; other notes have no `verified`. A change that names none skips to the release note. Then write the release note, which goes beside the change in its folder:
 
@@ -57,7 +57,7 @@ For each line, check its branch or PR in git and ADO. Report the ones already me
    uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close <change> --release
    ```
 
-7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved, read from ADO). Completing the PR moves the story to `Resolved`; a person moves it to `Closed`. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
+7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved). Read both from the PR: from ADO, or on GitHub with `gh pr view <number> --json mergedBy,latestReviews`. On ADO, completing the PR moves the story to `Resolved`; a person moves it to `Closed`. On GitHub, merging into the default branch closes the linked issue. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
 
 Touch only the notes the change names, the change, its epic's status, and the release note.
 
