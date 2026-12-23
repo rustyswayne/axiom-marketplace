@@ -92,6 +92,8 @@ For an open PR, read its current description (`gh pr view {pr-number} --repo git
    ```
 
    Never use `--auto` or `--admin`. With nothing blocking the merge, `--auto` can merge at once without waiting for checks
+
+   A base branch with a merge queue rejects `--delete-branch`: `gh` says it cannot use it "when merge queue enabled", and nothing is queued. Then run the same command without `--delete-branch`, tell the user the PR goes to the queue, and leave the branch until the PR is merged
 7. Confirm that `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json state` reports `MERGED`. If the base uses a merge queue and the PR is only queued, say so and do not hand over the close yet
 8. On a default-branch PR, read `gh issue view {story-id} --repo github.com/{owner}/{repo} --json state` and report whether the issue closed. Do not close it by hand. On another base, say that the issue was not linked or closed
 

@@ -17,7 +17,11 @@ Read `github.owner` and `github.repo` from the settings file that the provider c
 | My open issues in all repos | `gh search issues --assignee "@me" --state open` |
 | Add a comment | `gh issue comment NUMBER --repo github.com/OWNER/REPO --body-file FILE` |
 
-`gh issue list` shows 30 results unless you pass `--limit`. Say so when a list may be cut off.
+`gh issue list` and `gh pr list` show 30 results, and `gh run list` shows 20, unless you pass `--limit`. Say so when a list may be cut off.
+
+`gh search` has no host option. If `GH_HOST` names a host other than `github.com`, set it to `github.com` for each search command.
+
+Adding a comment needs **Issues: write** on a fine-grained token.
 
 ## Pull Requests
 

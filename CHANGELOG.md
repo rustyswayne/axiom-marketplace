@@ -49,6 +49,7 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 ### 2.0.1 — 2026-12-23
 
 - `vault-close` reads the merge and approvals from GitHub in a GitHub repository, not only from Azure DevOps.
+- In a GitHub repository, `change` records the issue number on the change, so its close can be drafted with the pull request.
 
 ### 2.0.0 — 2026-12-23
 

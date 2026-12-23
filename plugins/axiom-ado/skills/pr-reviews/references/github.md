@@ -9,14 +9,14 @@ Take `<owner>` and `<repo>` from `github.owner` and `github.repo` in the setting
 1. Read the metadata, the conversation comments, and the earlier reviews:
 
    ```bash
-   gh pr view <number> -R <owner>/<repo> --json number,url,title,body,author,state,isDraft,baseRefName,headRefName,headRefOid,changedFiles,closingIssuesReferences,comments,reviews
+   gh pr view <number> -R github.com/<owner>/<repo> --json number,url,title,body,author,state,isDraft,baseRefName,headRefName,headRefOid,changedFiles,closingIssuesReferences,comments,reviews
    ```
 
 2. Read the changed files and the diff:
 
    ```bash
-   gh api --paginate "repos/<owner>/<repo>/pulls/<number>/files?per_page=100"
-   gh pr diff <number> -R <owner>/<repo>
+   gh api --hostname github.com --paginate "repos/<owner>/<repo>/pulls/<number>/files?per_page=100"
+   gh pr diff <number> -R github.com/<owner>/<repo>
    ```
 
    A file with no `patch` (binary or too large) cannot take an inline comment.
@@ -24,19 +24,19 @@ Take `<owner>` and `<repo>` from `github.owner` and `github.repo` in the setting
 3. Read the existing inline comments, so a finding is not repeated:
 
    ```bash
-   gh api --paginate "repos/<owner>/<repo>/pulls/<number>/comments?per_page=100"
+   gh api --hostname github.com --paginate "repos/<owner>/<repo>/pulls/<number>/comments?per_page=100"
    ```
 
 4. Read the linked story, the issue listed in `closingIssuesReferences`. That list is empty when the PR does not target the default branch, so then take the number from `Resolves #<id>` in the description or `(#<id>)` in the commit messages.
 
    ```bash
-   gh issue view <id> -R <owner>/<repo> --json number,title,body,comments
+   gh issue view <id> -R github.com/<owner>/<repo> --json number,title,body,comments
    ```
 
 5. Compare `author.login` from step 1 with the active login, ignoring case. If they match, this is a self-review (see Step 5).
 
    ```bash
-   gh api user --jq .login
+   gh api --hostname github.com user --jq .login
    ```
 
 ## Post Comments (Step 4)
@@ -98,8 +98,8 @@ With your file-writing tool, write the review as UTF-8 JSON to a new, uniquely n
 Check that the head has not moved. If it has, read the new changes and update the payload first.
 
 ```bash
-gh pr view <number> -R <owner>/<repo> --json headRefOid --jq .headRefOid
-gh api --method POST "repos/<owner>/<repo>/pulls/<number>/reviews" --input "<payload-file>"
+gh pr view <number> -R github.com/<owner>/<repo> --json headRefOid --jq .headRefOid
+gh api --hostname github.com --method POST "repos/<owner>/<repo>/pulls/<number>/reviews" --input "<payload-file>"
 ```
 
 Then delete the payload file. The response holds the review's `state` and `html_url`; report both.
@@ -108,4 +108,4 @@ Then delete the payload file. The response holds the review's `state` and `html_
 
 - **403:** stop. The active login or token cannot write the review. Say that it needs write permission on pull requests (fine-grained token: "Pull requests" repository permission, read and write; classic token: `repo`, or `public_repo` for a public repository), and pass on GitHub's message. Do not switch accounts, sign in again, change `GH_TOKEN` or `GITHUB_TOKEN`, or try another way to post. The user decides what to do.
 - **422:** nothing was posted. Read the error. For a line that cannot be resolved, move that finding into `body` or correct its line. If GitHub says you cannot approve or request changes on your own pull request, apply the self-review rule. You may already have a pending review on the PR, which only the user should submit or delete.
-- **Timeout or server error:** list the reviews (`gh api --paginate "repos/<owner>/<repo>/pulls/<number>/reviews?per_page=100"`) before sending again, so the review is not posted twice.
+- **Timeout or server error:** list the reviews (`gh api --hostname github.com --paginate "repos/<owner>/<repo>/pulls/<number>/reviews?per_page=100"`) before sending again, so the review is not posted twice.

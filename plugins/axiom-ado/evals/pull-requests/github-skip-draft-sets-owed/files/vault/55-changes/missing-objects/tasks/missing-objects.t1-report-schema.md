@@ -6,7 +6,7 @@ summary: Add the missing objects to the report data.
 parent: "[[missing-objects]]"
 order: 1
 origin: plan
-commit: 5257ee6
+commit: 6066867
 created: "2026-12-05"
 ---
 
