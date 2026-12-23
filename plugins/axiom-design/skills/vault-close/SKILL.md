@@ -57,7 +57,7 @@ For each line, check its branch or PR in git and on the repo's provider: ADO, or
    uv run "<skill-dir>/../../scripts/vault.py" "<vault>" close <change> --release
    ```
 
-7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved). Read both from the PR: from ADO, or on GitHub with `gh pr view <number> --json mergedBy,latestReviews`. On ADO, completing the PR moves the story to `Resolved`; a person moves it to `Closed`. On GitHub, merging into the default branch closes the linked issue. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
+7. **Finish.** Set on the change `status: closed`, `closed_on` (today), `merged_by` (who completed the PR), and `approved_by` (the PR's reviewers who approved). Read both from the PR: from ADO, or on GitHub with `gh pr view <number> --repo github.com/{owner}/{repo} --json mergedBy,reviews`, with `{owner}` and `{repo}` from `github` in `.teamwork/project.json`. A GitHub reviewer approved when their latest review whose state is `APPROVED`, `CHANGES_REQUESTED`, or `DISMISSED` is `APPROVED`; a later comment review does not remove the approval. On ADO, completing the PR moves the story to `Resolved`; a person moves it to `Closed`. On GitHub, merging into the default branch closes the linked issue. When the change names an epic in `epic`, write the epic's status from its changes, as `axiom-design:change` says: closing its last open change closes the epic.
 
 Touch only the notes the change names, the change, its epic's status, and the release note.
 

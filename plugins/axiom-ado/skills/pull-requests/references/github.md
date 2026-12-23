@@ -82,8 +82,13 @@ For an open PR, read its current description (`gh pr view {pr-number} --repo git
    ```
 
    Do not merge while a check is pending (exit code 8), failed, or canceled. If `gh` reports no checks, they may not have started: wait briefly and run it again. If there are still none and the repo's workflows should run on this PR, stop and tell the user. Otherwise say that no checks ran
-3. Read the PR again: `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json headRefOid,isDraft,reviewDecision,latestReviews,author,body`. If `headRefOid` differs from step 1, someone pushed: go back to step 1. A draft cannot be merged
-4. Require an independent approval, whether or not the repo's branch protection does: `latestReviews` has an `APPROVED` review from someone other than the author, and neither it nor `reviewDecision` shows `CHANGES_REQUESTED`, and `reviewDecision` is not `REVIEW_REQUIRED`. A requested reviewer or a comment review, including a self-review, is not approval. The only exception is the solo path under **Working Alone**, which needs its line in the description. Otherwise stop and say what is missing
+3. Read the PR again: `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json headRefOid,isDraft,reviewDecision,reviews,author,body`. If `headRefOid` differs from step 1, someone pushed: go back to step 1. A draft cannot be merged
+4. Require an independent approval, whether or not the repo's branch protection does. Each reviewer's verdict is their latest review in `reviews` whose state is `APPROVED`, `CHANGES_REQUESTED`, or `DISMISSED`; a later comment review does not replace it. Do not use `latestReviews`, where it does. All of these must hold:
+   - Someone other than the author has an `APPROVED` verdict whose `commit.oid` equals `headRefOid`. An approval of an older commit does not count: say that commits were pushed after it, and ask for a new review
+   - No reviewer's verdict is `CHANGES_REQUESTED`
+   - `reviewDecision` is neither `CHANGES_REQUESTED` nor `REVIEW_REQUIRED`
+
+   A requested reviewer or a comment review, including a self-review, is not approval. The only exception is the solo path under **Working Alone**, which needs its line in the description. Otherwise stop and say what is missing
 5. Show the PR number, base branch, check results, and review state, and ask the user to approve the merge. **Never merge without that explicit approval.** A request to create or prepare the PR is not approval
 6. Merge the commit whose checks you showed:
 
