@@ -17,7 +17,7 @@
     {
       "name": "axiom-ado",
       "source": "./plugins/axiom-ado",
-      "description": "Azure DevOps boards, PRs, branching, and work-item authoring, plus init-solution to set up a repo's .teamwork settings"
+      "description": "PRs, reviews, branching, and project lookups for GitHub and Azure DevOps, plus Azure DevOps boards and work-item authoring, and init-solution to set up a repo's .teamwork settings"
     },
     {
       "name": "axiom-databricks",
