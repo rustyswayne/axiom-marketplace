@@ -1,6 +1,6 @@
 {
   "name": "axiom-ado",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Azure DevOps boards, PRs, branching, and work-item authoring, plus GitHub and Azure DevOps repo setup",
   "author": { "name": "Axiom Team" },
   "repository": "https://github.com/rustyswayne/axiom-marketplace",
