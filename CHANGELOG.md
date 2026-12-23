@@ -4,6 +4,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-ado
 
+### 1.6.1 — 2026-12-23
+
+- The Azure DevOps operations of `git-branching`, `pull-requests`, `pr-reviews`, `ado-project`, and `story-author` moved into a `references/ado.md` in each skill, read after the provider check. Commands and project settings are unchanged.
+
 ### 1.6.0 — 2026-12-22
 
 - `init-solution` sets up GitHub and Azure DevOps repositories and previews changes before writing them.
