@@ -5,6 +5,9 @@ dist/
 # Personal Claude Code settings: each person's vault path lives here (see README, "Set up a design vault")
 .claude/settings.local.json
 
+# Personal Codex settings for the local vault path
+/.codex/config.toml
+
 # Secrets: the ADO_PAT that axiom-ado's story helper reads from a .env file
 .env
 .env.*
