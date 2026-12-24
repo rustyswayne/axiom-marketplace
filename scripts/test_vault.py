@@ -888,7 +888,7 @@ class Changes(ChangeVault):
         path = self.root / "55-changes/missing-objects/missing-objects.md"
         path.write_text(path.read_text(encoding="utf-8").replace('schema: "2.7.0"', 'schema: "2.6.0"').replace('schema: "2.6.0"', 'schema: "2.6.0"'), encoding="utf-8")
         out = run(self.root, "migrate")[1]
-        self.assertIn(f"55-changes/missing-objects/missing-objects.md: 2.6.0 -> {vault.TEMPLATE_VERSION['change']} (adds closed_on, adds merged_by, adds approved_by, adds confirmed_by, adds close_draft, adds parent, adds order, adds epic)", out)
+        self.assertIn(f"55-changes/missing-objects/missing-objects.md: 2.6.0 -> {vault.TEMPLATE_VERSION['change']} (adds closed_on, adds merged_by, adds approved_by, adds confirmed_by, adds close_draft, adds parent, adds order, adds epic, adds repo)", out)
         props = vault.parse_frontmatter(path.read_text(encoding="utf-8"))[0]
         self.assertEqual(props["schema"], vault.TEMPLATE_VERSION["change"])
 
@@ -1118,7 +1118,7 @@ class TaskNeeds(ChangeVault):
         self.task(1, "todo")
         self.assertEqual(run(self.root, "migrate")[0], 0)
         self.assertIn("depends_on: []", self.task_text(1))
-        self.assertIn(f'schema: "{self.NEW}"', self.task_text(1))
+        self.assertIn(f'schema: "{vault.TEMPLATE_VERSION["task"]}"', self.task_text(1))
 
     def in_flight(self) -> None:
         """A change planned in order under the old rule: T1 finished, T2 in hand, T3 and T4 waiting."""
@@ -1192,10 +1192,10 @@ class Epics(ChangeVault):
         closed = sorted(vault.CHANGE_CLOSED)[0]
         note(self.root, "55-changes/old-fix/old-fix.md", f'type: change\nschema: "2.11.0"\nstatus: {closed}\nsummary: Old.\ncreated: 2026-12-10')
         out = run(self.root, "migrate")[1]
-        self.assertIn("missing-objects.md: 2.11.0 -> 2.12.0 (adds parent, adds order, adds epic)", out)
+        self.assertIn("missing-objects.md: 2.11.0 -> 2.14.0 (adds parent, adds order, adds epic, adds repo)", out)
         props = vault.parse_frontmatter((self.root / "55-changes/missing-objects/missing-objects.md").read_text(encoding="utf-8"))[0]
         self.assertTrue({"parent", "order", "epic"} <= set(props))
-        self.assertEqual(props["schema"], "2.12.0")
+        self.assertEqual(props["schema"], vault.TEMPLATE_VERSION["change"])
         old = (self.root / "55-changes/old-fix/old-fix.md").read_text(encoding="utf-8")
         self.assertIn('schema: "2.11.0"', old)
         self.assertNotIn("epic:", old)
@@ -1427,7 +1427,7 @@ class WorkViews(TempVault):
         open_hub = note(self.root, "50-designs/report/report.md", 'type: design\nschema: "2.5.0"\nstatus: accepted\nsummary: Report.\ncreated: 2026-12-10')
         done = note(self.root, "50-designs/old/old.md", f'type: design\nschema: "2.5.0"\nstatus: {vault.SHIPPED}\nsummary: Old.\ncreated: 2026-12-10')
         out = run(self.root, "migrate")[1]
-        self.assertIn("50-designs/report/report.md: 2.5.0 -> 2.13.0 (adds the Work section)", out)
+        self.assertIn("50-designs/report/report.md: 2.5.0 -> 2.14.0 (adds the Work section, adds projects)", out)
         text = open_hub.read_text(encoding="utf-8")
         self.assertEqual(text.count("![[design-work.base]]"), 1)
         self.assertNotIn("design-work", done.read_text(encoding="utf-8"))
@@ -1883,6 +1883,31 @@ class Migrate(TempVault):
         self.assertEqual(run(self.root, "migrate")[1].strip(), "Every note is current.")
         code, lines = self.lint()
         self.assertEqual(code, 0, lines)
+
+    def test_a_vault_from_2_13_1_gets_the_new_properties_left_empty(self):
+        """2.14.0: ``repo`` on a change, ``projects`` on a rule or a design, ``built_with`` on a task."""
+        config = vault.read_vault_json(self.root)
+        config["schemaVersion"] = "2.13.1"
+        vault.save_vault_json(self.root, config)
+        old = {
+            "55-changes/new-column/new-column.md": ("change", "2.12.0", "ready", "repo", []),
+            "55-changes/new-column/tasks/new-column.t1-step.md": ("task", "2.11.0", "todo", "built_with", []),
+            "30-requirements/REQ-001-fast.md": ("requirement", "2.5.0", "accepted", "projects", []),
+            "40-principles/plain-words.md": ("principle", "2.5.0", "accepted", "projects", []),
+            "50-designs/report/report.md": ("design", "2.13.0", "accepted", "projects", []),
+            "60-decisions/ADR-001-one-file.md": ("decision", "2.10.0", "accepted", "projects", []),
+        }
+        for rel, (kind, stamp, status, _, _) in old.items():
+            extra = '\nparent: "[[new-column]]"\norder: 1\norigin: plan' if kind == "task" else ""
+            note(self.root, rel, f'type: {kind}\nschema: "{stamp}"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10{extra}')
+        run(self.root, "update")
+        dry = run(self.root, "migrate", "--dry-run")[1]
+        run(self.root, "migrate")
+        for rel, (_, stamp, _, key, empty) in old.items():
+            with self.subTest(note=rel):
+                self.assertIn(f"{rel}: {stamp} -> 2.14.0 (", dry)
+                props = vault.parse_frontmatter((self.root / rel).read_text(encoding="utf-8"))[0]
+                self.assertEqual((props["schema"], props[key]), ("2.14.0", empty))
 
     def test_a_windows_note_keeps_its_line_endings_and_bom(self):
         crlf = self.part.read_text(encoding="utf-8").replace("\n", "\r\n")

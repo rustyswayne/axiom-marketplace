@@ -1,6 +1,6 @@
 ---
 type: requirement
-schema: "2.5.0"
+schema: "2.14.0"
 id: REQ-nnn
 kind: functional        # functional | non-functional
 quality:                # non-functional only: performance | reliability | security | usability | maintainability | portability | operability | cost | compliance
@@ -9,6 +9,7 @@ summary:
 owner: 
 created: "{{date}}"
 tags: []
+projects: []
 depends_on: []
 ado: []
 ---

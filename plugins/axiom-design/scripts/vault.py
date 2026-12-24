@@ -1591,6 +1591,12 @@ MIGRATIONS = [
     ("2.12.0", "change", add_if_missing("order")),
     ("2.12.0", "change", add_if_missing("epic")),
     ("2.12.0", "design", add_section("Work", "The changes that name this design in `parent`, grouped by epic. This table is live; nobody edits it.\n\n![[design-work.base]]")),
+    ("2.14.0", "change", add_if_missing("repo")),
+    ("2.14.0", "task", add_if_missing("built_with")),
+    ("2.14.0", "requirement", add_if_missing("projects", "[]")),
+    ("2.14.0", "principle", add_if_missing("projects", "[]")),
+    ("2.14.0", "design", add_if_missing("projects", "[]")),
+    ("2.14.0", "decision", add_if_missing("projects", "[]")),
 ]
 
 

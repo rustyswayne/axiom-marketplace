@@ -1,12 +1,13 @@
 ---
 type: decision
-schema: "2.10.0"
+schema: "2.14.0"
 id: ADR-nnn
 status: proposed
 summary: We will X instead of Y because Z.
 owner: 
 created: "{{date}}"
 tags: []
+projects: []
 depends_on: []
 supersedes: []
 related: []
