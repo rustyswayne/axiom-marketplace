@@ -1,6 +1,6 @@
 {
   "name": "axiom-design",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Design docs and the staged UX flow in the design-docs vault, with format and traceability checks",
   "author": { "name": "Axiom Team" },
   "repository": "https://github.com/rustyswayne/axiom-marketplace",

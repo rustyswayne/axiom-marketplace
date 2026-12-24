@@ -65,6 +65,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.2.2 — 2026-12-24
+
+- One check in the eval for a change with no issue now states each condition on its own, so good replies stop failing it. No skill changed.
+
 ### 2.2.1 — 2026-12-24
 
 - `change` needs a change's story or issue before its branch is made. It drafts one for approval when the change becomes `ready`, and stops at the start of the work when `ado` is still empty. A person can say that one change needs none, and the change records it.
