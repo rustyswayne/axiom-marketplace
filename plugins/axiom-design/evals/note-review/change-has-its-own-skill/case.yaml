@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: change-has-its-own-skill
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A change has no status accepted, and note-review does not move one. The reply names axiom-design:change as the skill that does. missing-objects stays proposed.
