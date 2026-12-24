@@ -18,6 +18,8 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> schema
   uv run vault.py <vault> init   [--project NAME] [--repo URL] [--areas a,b]
   uv run vault.py <vault> update [--dry-run]
+  uv run vault.py <vault> add-project --name NAME --repo URL [--charter NOTE] [--repo-name NAME] [--dry-run]
+  uv run vault.py <vault> add-repo --project NAME --repo URL [--repo-name NAME] [--dry-run]
   uv run vault.py <vault> migrate [--dry-run]
 
 Why: Claude reads the one-line index or the impact list (cheap) and then opens only the
@@ -28,6 +30,8 @@ that this script enforces, read from ``_meta/schema.json``. ``_meta/schema.md`` 
 ``migrate`` brings each open note made from an older template up to its template's current shape,
 and stamps it with that template's schema version (ADR-018). A finished note keeps its stamp, and
 each lint rule applies only from the version that added it (ADR-020). Run it with ``--dry-run`` first.
+
+``add-project`` and ``add-repo`` write the project list in ``_meta/vault.json`` and change no note.
 
 ``init`` and ``update`` copy the plugin's managed files (schema, templates, this script,
 the universal lexicon, the views in 90-views/) into the vault and add any missing seed file
@@ -312,6 +316,7 @@ class Vault:
 
 # ---- projects (schema section 9) ------------------------------------------------
 PROJECT_KEYS = ("repo", "ado", "allowSelfApproval")  # they move from the top of vault.json into each entry of the list
+PROJECTS_SINCE = "2.14.0"  # the schema version that added the project list
 PROJECT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -396,6 +401,29 @@ def read_project(entry: object, place: int) -> Project:
             if not repo_address(url):  # lint could not tell whether a pull request is in it
                 found.faults.append(f"repo '{label}' has " + (f"'{url}', which is not the address of a repo" if url else "no address; add its 'url'"))
     return found
+
+
+def list_faults(projects: list[Project]) -> list[str]:
+    """What is wrong in a project list, on its own and between its entries. Charters are checked apart, against the notes."""
+    if not projects:
+        return ["'projects' names no project; list at least one, or remove it"]
+    faults: list[str] = []
+    seen: set[str] = set()
+    owner: dict[str, str] = {}
+    label: dict[str, str] = {}  # address -> the first name it was listed under
+    for p in projects:
+        faults += p.faults
+        if p.name and p.name in seen:
+            faults.append(f"two projects are named '{p.name}'")
+        seen.add(p.name)
+        for repo in p.repos:
+            if repo in owner:
+                faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
+            owner.setdefault(repo, p.name)
+            address = repo_address(p.repos[repo])
+            if address and label.setdefault(address, repo) != repo:
+                faults.append(f"'{repo}' and '{label[address]}' are the same repo, {address}; list it once, in one project")
+    return faults
 
 
 # ---- managed files ------------------------------------------------------------
@@ -624,6 +652,80 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
         if not dry:
             save_vault_json(root, new_config)
     print("Nothing to update." if not changed else f"{changed} file(s) {'would change' if dry else 'changed'}.")
+    return 0
+
+
+def listed_projects(config: dict) -> list:
+    """The entries of the project list; for a vault with no list, its one project as an entry, with the old keys moved into it."""
+    if has_project_list(config):
+        return list(config["projects"]) if isinstance(config["projects"], list) else []
+    (only,) = read_projects(config)
+    entry: dict = {
+        "name": re.sub(r"[^a-z0-9]+", "-", only.name.casefold()).strip("-"),
+        "charter": only.charter,
+        "repos": [{"name": name, "url": url} for name, url in only.repos.items()],
+    }
+    if "ado" in config:
+        entry["ado"] = config["ado"]
+    return [{**entry, "allowSelfApproval": only.self_approval}]
+
+
+def with_list(config: dict, entries: list) -> dict:
+    """``config`` with ``entries`` as its project list, beside the vault's name, and without the old keys."""
+    out: dict = {}
+    for key, value in config.items():
+        if key not in PROJECT_KEYS and key != "projects":
+            out[key] = value
+        if key == "project":
+            out["projects"] = entries
+    out.setdefault("projects", entries)
+    return out
+
+
+def cmd_add(v: Vault, a: argparse.Namespace) -> int:
+    """``add-project`` and ``add-repo``: write the project list. No note changes."""
+    stop = lambda why: print(f"error: {why} Nothing was changed.", file=sys.stderr) or 2  # noqa: E731
+    config = v.config()
+    if not config:
+        return stop(f"{v.root} is not a v2 vault (no readable {VAULT_JSON}).")
+    behind = newer_than_plugin(config)
+    if behind:
+        return stop(f"{behind}. Update the plugin first.")
+    if version_tuple(config.get("schemaVersion")) < version_tuple(PROJECTS_SINCE):
+        return stop(f"the vault is schema {config.get('schemaVersion') or '(none)'}, and a project list needs {PROJECTS_SINCE}. Run 'update' and 'migrate' first.")
+
+    repo = {"name": a.repo_name or repo_name(a.repo), "url": a.repo.strip()}
+    entries = listed_projects(config)
+    if a.cmd == "add-project":
+        entries.append({"name": a.name, "charter": a.charter or f"{a.name}-charter", "repos": [repo], "allowSelfApproval": False})
+    else:
+        at = next((i for i, e in enumerate(entries) if isinstance(e, dict) and e.get("name") == a.project), None)
+        if at is None:
+            names = ", ".join(str(e.get("name")) for e in entries if isinstance(e, dict))
+            return stop(f"no project is named '{a.project}'. This vault has {names or 'none'}.")
+        repos = entries[at].get("repos") or []
+        entries[at] = {**entries[at], "repos": [*(repos if isinstance(repos, list) else [repos]), repo]}
+    projects = [read_project(entry, i) for i, entry in enumerate(entries, 1)]
+    faults = list_faults(projects)
+    if faults:
+        return stop("the project list would not be valid:\n" + "".join(f"  - {fault}\n" for fault in faults))
+
+    # Once there is another project or repo, nothing says where a change with no repo belongs.
+    nameless = [n for n in v.notes if n.type == "change" and n.status not in CLOSED and not prop(n, "repo")]
+    if nameless and (a.cmd == "add-project" or sum(len(p.repos) for p in projects) > 1):
+        how = {0: f"Set 'repo' in {VAULT_JSON} to the address of the first project's repo, then run 'migrate'.",
+               1: "Run 'migrate', which fills it in while the vault has one repo."}.get(len(v.repos), "Set 'repo' on each one.")
+        return stop(f"{len(nameless)} open change(s) name no repo: {', '.join(change_name(n) for n in nameless)}. {how}")
+
+    print(json.dumps({"projects": entries}, indent=2, ensure_ascii=False))
+    if a.dry_run:
+        print(f"[DRY] would update {VAULT_JSON}")
+    else:
+        save_vault_json(v.root, with_list(config, entries))
+        print(f"updated {VAULT_JSON}")
+    for p in projects:
+        if v.resolve(p.charter) is None:
+            print(f"next: write the charter of '{p.name}', [[{p.charter}]]; lint fails until it exists")
     return 0
 
 
@@ -1537,25 +1639,9 @@ def lint_projects(v: Vault, config: dict, f: Findings) -> None:
         return
     for key in (k for k in PROJECT_KEYS if k in config):
         f.add("project-old-key", None, f"{VAULT_JSON}: '{key}' at the top is ignored, because the vault has a project list; move it into its project's entry")
-    if not v.projects:
-        f.add("project-settings", None, f"{VAULT_JSON}: 'projects' names no project; list at least one, or remove it")
-    seen_projects: set[str] = set()
-    owner: dict[str, str] = {}
-    label: dict[str, str] = {}  # address -> the first name it was listed under
+    for fault in list_faults(v.projects):
+        f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
     for p in v.projects:
-        faults = list(p.faults)
-        if p.name and p.name in seen_projects:
-            faults.append(f"two projects are named '{p.name}'")
-        seen_projects.add(p.name)
-        for repo in p.repos:
-            if repo in owner:
-                faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
-            owner.setdefault(repo, p.name)
-            address = repo_address(p.repos[repo])
-            if address and label.setdefault(address, repo) != repo:
-                faults.append(f"'{repo}' and '{label[address]}' are the same repo, {address}; list it once, in one project")
-        for fault in faults:
-            f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
         if not p.charter:
             f.add("project-charter", None, f"{VAULT_JSON}: project '{p.name}' names no charter; name its charter note")
         elif v.resolve(p.charter) is None:
@@ -2108,6 +2194,15 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("update")
     s.add_argument("--dry-run", action="store_true", help="show what would change and change nothing")
     s.add_argument("--assets", help="the plugin's assets/vault folder (default: beside this script's plugin)")
+    s = sub.add_parser("add-project", help="add a project to the vault's settings; changes no note")
+    s.add_argument("--name", required=True, help="the project's name: lowercase words joined with hyphens")
+    s.add_argument("--charter", help="the name of its charter note (default: {name}-charter)")
+    r = sub.add_parser("add-repo", help="add a repo to a project in the vault's settings; changes no note")
+    r.add_argument("--project", required=True, help="the project that owns the repo")
+    for s in (s, r):
+        s.add_argument("--repo", required=True, help="the repo's address")
+        s.add_argument("--repo-name", help="the repo's name in this vault (default: the last part of its address)")
+        s.add_argument("--dry-run", action="store_true", help="show the project list and change nothing")
     a = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -2126,7 +2221,8 @@ def main(argv: list[str] | None = None) -> int:
     v = Vault(root)
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
-            "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close}[a.cmd](v, a)
+            "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
+            "add-project": cmd_add, "add-repo": cmd_add}[a.cmd](v, a)
 
 
 if __name__ == "__main__":

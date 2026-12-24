@@ -2123,6 +2123,97 @@ class Projects(ProjectVault):
         self.assertEqual(run(self.root, "update")[1].strip(), "Nothing to update.")
 
 
+class AddProject(ProjectVault):
+    """``add-project`` and ``add-repo`` write the project list, and never a note."""
+
+    API, WEB = "https://github.com/example/reports-api", "git@github.com:example/portal-web.git"
+
+    def setUp(self):
+        super().setUp()
+        self.settings(repo=self.API, ado={"organization": "org"}, allowSelfApproval=True)
+
+    def add(self, *more: str, name: str = "portal", repo: str = WEB) -> tuple[int, str, str]:
+        return run(self.root, "add-project", "--name", name, "--repo", repo, *more)
+
+    def files(self) -> dict[str, bytes]:
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+
+    def change(self, name: str, status: str, repo: str = "") -> None:
+        note(self.root, f"55-changes/{name}/{name}.md", f'type: change\nschema: "2.14.0"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10\nrepo: {repo}')
+
+    def refused(self, result: tuple[int, str, str], *words: str) -> None:
+        self.assertEqual(result[0], 2, result[1])
+        for word in (*words, "Nothing was changed."):
+            self.assertIn(word, result[2])
+
+    def test_the_old_keys_become_the_first_entry_and_no_note_changes(self):
+        self.change("done-before", "in-progress", "reports-api")
+        config, before = vault.read_vault_json(self.root), self.files()
+        code, out, err = self.add()
+        self.assertEqual(code, 0, err)
+        after = vault.read_vault_json(self.root)
+        self.assertEqual(after["projects"], [
+            {"name": "demo-vault", "charter": "charter", "repos": [{"name": "reports-api", "url": self.API}], "ado": {"organization": "org"}, "allowSelfApproval": True},
+            {"name": "portal", "charter": "portal-charter", "repos": [{"name": "portal-web", "url": self.WEB}], "allowSelfApproval": False},
+        ])
+        self.assertEqual({k: v for k, v in after.items() if k != "projects"}, {k: v for k, v in config.items() if k not in vault.PROJECT_KEYS})
+        self.assertEqual({rel for rel, data in self.files().items() if before.get(rel) != data}, {vault.VAULT_JSON})
+        self.assertIn('"name": "portal"', out)
+        self.assertIn("[[portal-charter]]; lint fails until it exists", out)
+
+    def test_a_third_project_keeps_the_first_two_as_they_are(self):
+        self.settings([{**self.REPORTS, "modelRules": [{"name": "Jobs"}]}, self.PORTAL])
+        before = vault.read_vault_json(self.root)["projects"]
+        self.assertEqual(self.add("--charter", "team-charter", name="ops", repo="https://github.com/example/ops")[0], 0)
+        after = vault.read_vault_json(self.root)["projects"]
+        self.assertEqual((after[:2], after[2]["charter"]), (before, "team-charter"))
+
+    def test_a_dry_run_shows_the_list_and_writes_nothing(self):
+        before = self.files()
+        code, out, _ = self.add("--dry-run")
+        self.assertEqual((code, self.files()), (0, before))
+        self.assertIn("would update", out)
+
+    def test_an_open_change_with_no_repo_stops_it_by_name(self):
+        self.change("new-column", "ready")
+        self.change("old-fix", "closed")
+        before = self.files()
+        result = self.add()
+        self.refused(result, "1 open change(s) name no repo: new-column.", "Run 'migrate'")
+        self.assertEqual(self.files(), before)
+        self.settings(repo="")
+        self.refused(self.add(), "Set 'repo' in _meta/vault.json")
+        self.settings(repo=self.API)
+        run(self.root, "migrate")
+        self.assertEqual(self.add()[0], 0)
+
+    def test_what_is_already_listed_or_not_valid_is_refused(self):
+        self.settings([self.REPORTS])
+        for more, kind, message in (
+            ((), {"name": "reports"}, "two projects are named 'reports'"),
+            ((), {"name": "My Portal"}, "has the name 'My Portal'"),
+            ((), {"repo": "portal-web"}, "not the address of a repo"),
+            ((), {"repo": "git@github.com:example/reports-api.git"}, "both list the repo 'reports-api'"),
+            (("--repo-name", "other"), {"repo": "git@github.com:example/reports-api.git"}, "are the same repo"),
+            ((), {"repo": "https://github.com/elsewhere/reports-api"}, "both list the repo 'reports-api'"),
+        ):
+            with self.subTest(message=message):
+                self.refused(self.add(*more, **kind), message)
+        self.assertEqual(self.add("--repo-name", "other-api", repo="https://github.com/elsewhere/reports-api")[0], 0)
+
+    def test_add_repo_adds_to_a_project_that_exists(self):
+        self.assertEqual(run(self.root, "add-repo", "--project", "demo-vault", "--repo", self.WEB)[0], 0)
+        (only,) = vault.read_vault_json(self.root)["projects"]
+        self.assertEqual([r["name"] for r in only["repos"]], ["reports-api", "portal-web"])
+        self.refused(run(self.root, "add-repo", "--project", "nobody", "--repo", self.WEB), "no project is named 'nobody'. This vault has demo-vault.")
+
+    def test_an_older_or_a_newer_vault_is_left_alone(self):
+        self.settings(repo=self.API, schemaVersion="2.13.0")
+        self.refused(self.add(), "a project list needs 2.14.0")
+        self.settings(repo=self.API, schemaVersion="2.99.0")
+        self.refused(self.add(), "Update the plugin first")
+
+
 class RepoOnAChange(ProjectVault):
     """From 2.14.0 a change names its repo, and a rule or a design may name the projects it covers."""
 
