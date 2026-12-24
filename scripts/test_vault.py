@@ -2091,14 +2091,15 @@ class Projects(ProjectVault):
 
     def test_two_names_for_one_repo_are_an_error_and_neither_opt_in_counts(self):
         """The label a change picks must not decide whether its author may approve it."""
-        alias = {**self.PORTAL, "repos": [{"name": "alias", "url": "git@github.com:example/reports-api.git"}]}
         self.charters()
         self.verify_part()
         self.release()
-        for first, second in ((True, False), (False, True)):
-            self.settings([{**self.REPORTS, "allowSelfApproval": first}, {**alias, "allowSelfApproval": second}])
+        urls = ("git@github.com:example/reports-api.git", "ssh://git@ssh.github.com:443/example/reports-api.git")
+        for url, first in ((url, first) for url in urls for first in (True, False)):
+            alias = {**self.PORTAL, "repos": [{"name": "alias", "url": url}], "allowSelfApproval": not first}
+            self.settings([{**self.REPORTS, "allowSelfApproval": first}, alias])
             for repo in ("reports-api", "alias"):
-                with self.subTest(repo=repo, reports=first, portal=second):
+                with self.subTest(url=url, repo=repo, reports=first):
                     self.assertEqual(len(self.closed_in(repo)), 1)
                     self.assertTrue(any("'alias' and 'reports-api' are the same repo" in line for line in self.errors()), self.errors())
 
@@ -2198,7 +2199,7 @@ class RepoOnAChange(ProjectVault):
 
     def test_every_form_of_one_address_is_the_same_repo(self):
         for forms in (
-            ("https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "https://www.github.com/O/R/", "https://github.com/o/r/tree/main"),
+            ("https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "ssh://git@ssh.github.com:443/o/r.git", "https://www.github.com/O/R/", "https://github.com/o/r/tree/main"),
             ("https://dev.azure.com/o/p/_git/r", "https://o@dev.azure.com/o/p/_git/r", "git@ssh.dev.azure.com:v3/o/p/r",
              "https://o.visualstudio.com/p/_git/r", "o@vs-ssh.visualstudio.com:v3/o/p/r"),
             ("https://dev.azure.com/o/_git/r", "https://dev.azure.com/o/r/_git/r"),
