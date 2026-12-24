@@ -1953,6 +1953,114 @@ class Migrate(TempVault):
                 self.assertTrue(step.__doc__)
 
 
+class Projects(ClosedVault):
+    """Schema section 9: the project list in ``_meta/vault.json``, or one project built from the old keys."""
+
+    REPORTS = {"name": "reports", "charter": "reports-charter", "repos": [{"name": "reports-api", "url": "https://github.com/example/reports-api"}], "allowSelfApproval": True}
+    PORTAL = {"name": "portal", "charter": "portal-charter", "repos": [{"name": "portal-web", "url": "https://github.com/example/portal-web"}]}
+
+    def settings(self, projects: object = None, **top: object) -> None:
+        config = vault.read_vault_json(self.root)
+        for key in vault.PROJECT_KEYS:
+            config.pop(key, None)
+        config.pop("projects", None)
+        if projects is not None:
+            config["projects"] = projects
+        vault.save_vault_json(self.root, {**config, **top})
+
+    def charters(self, *names: str) -> None:
+        for name in names or ("reports-charter", "portal-charter"):
+            note(self.root, f"10-project/{name}.md", f'type: project\nschema: "2.5.0"\nstatus: accepted\nsummary: {name}.\ncreated: 2026-12-10')
+
+    def closed_in(self, repo: str) -> list[str]:
+        """The findings on self-approval for a change of ``repo`` that its own author approved."""
+        self.closed(owner="Alex Kim", approved_by="Alex Kim", **({"repo": repo} if repo else {}))
+        return [line for line in self.findings() if "approved by its own author" in line]
+
+    def test_with_no_list_the_old_keys_make_one_project(self):
+        for url, name in (
+            ("https://github.com/example/reports-api", "reports-api"), ("https://github.com/example/reports-api.git", "reports-api"),
+            ("git@github.com:example/reports-api.git", "reports-api"), ("https://dev.azure.com/org/Team/_git/reports-api/", "reports-api"), ("", None),
+        ):
+            with self.subTest(url=url):
+                self.settings(repo=url, allowSelfApproval=True)
+                (only,) = vault.Vault(self.root).projects
+                self.assertEqual((list(only.repos), only.charter, only.self_approval, only.listed), ([name] if name else [], "charter", True, False))
+
+    def test_with_no_list_lint_finds_nothing_new(self):
+        self.settings(repo="https://github.com/example/reports-api", allowSelfApproval=False, ado={"organization": ""})
+        self.assertEqual(self.findings(), [])  # not even a missing charter, as before
+
+    def test_one_listed_project_lints_clean_with_its_charter(self):
+        self.settings([self.REPORTS])
+        self.assertEqual(self.findings(), ["ERROR _meta/vault.json: the charter of project 'reports', [[reports-charter]], was not found"])
+        self.charters("reports-charter")
+        self.assertEqual(self.findings(), [])
+
+    def test_each_old_key_beside_a_list_is_a_warning(self):
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL], repo="https://github.com/example/reports-api", ado={}, allowSelfApproval=True)
+        found = self.findings()
+        self.assertEqual(len(found), 3, found)
+        for key in vault.PROJECT_KEYS:
+            self.assertTrue(any(line.startswith("WARN") and f"'{key}' at the top is ignored" in line for line in found), key)
+
+    def test_a_list_that_cannot_be_used_is_an_error(self):
+        self.charters()
+        repo = self.REPORTS["repos"][0]
+        for projects, message in (
+            ([], "'projects' names no project"),
+            ("reports", "'projects' names no project"),
+            (["reports"], "entry 1 is not an object"),
+            ([{**self.REPORTS, "name": ""}], "entry 1 has no name"),
+            ([{**self.REPORTS, "name": "My Reports"}], "has the name 'My Reports'"),
+            ([{**self.REPORTS, "charter": ""}], "project 'reports' names no charter"),
+            ([self.REPORTS, {**self.PORTAL, "name": "reports"}], "two projects are named 'reports'"),
+            ([{**self.REPORTS, "repos": ["reports-api"]}], "has a repo with no name"),
+            ([{**self.REPORTS, "repos": [repo, repo]}], "lists the repo 'reports-api' twice"),
+            ([self.REPORTS, {**self.PORTAL, "repos": [repo]}], "both list the repo 'reports-api'"),
+        ):
+            with self.subTest(message=message):
+                self.settings(projects)
+                self.assertTrue(any(message in line for line in self.errors()), self.findings())
+
+    def test_self_approval_follows_the_project_that_owns_the_changes_repo(self):
+        self.charters()
+        self.verify_part()
+        self.release()
+        self.settings([self.REPORTS, self.PORTAL], allowSelfApproval=True)  # the old key at the top changes nothing
+        self.assertEqual(self.closed_in("reports-api"), [])
+        (refused,) = self.closed_in("portal-web")
+        self.assertIn("project 'portal' has not enabled allowSelfApproval", refused)
+        for repo in ("", "elsewhere"):  # no project, so nobody's opt-in applies
+            with self.subTest(repo=repo):
+                (refused,) = self.closed_in(repo)
+                self.assertIn("in no project of this vault", refused)
+        self.settings([self.REPORTS])
+        self.assertEqual(self.closed_in(""), [])  # one project: a change made before repo existed is its own
+        self.settings([self.REPORTS, {**self.PORTAL, "repos": self.REPORTS["repos"]}])
+        self.assertEqual(len(self.closed_in("reports-api")), 1)  # listed by both: neither opt-in counts
+
+    def test_only_the_boolean_true_turns_it_on_for_a_project(self):
+        for value in ("true", 1, None, False):
+            with self.subTest(value=value):
+                self.assertIs(vault.read_projects({"projects": [{**self.REPORTS, "allowSelfApproval": value}]})[0].self_approval, False)
+
+    def test_update_keeps_the_list_and_adds_no_setting_at_the_top(self):
+        projects = [
+            {**self.REPORTS, "modelRules": [{"name": "Jobs", "paths": ["jobs/"], "action": "try", "model": "any", "thinking": "suggested"}]},
+            {**self.PORTAL, "harnessOff": {"codex": {"plugins": ["axiom-databricks"], "skills": []}},
+             "repos": [{**self.PORTAL["repos"][0], "worktree": {"run": ["npm ci"], "copy": [".env.local"]}}]},
+        ]
+        self.settings(projects, schemaVersion="2.13.1")
+        self.assertEqual(run(self.root, "update")[0], 0)
+        after = vault.read_vault_json(self.root)
+        self.assertEqual(after["projects"], projects)
+        self.assertEqual(after["schemaVersion"], vault.SCHEMA_VERSION)
+        self.assertNotIn("allowSelfApproval", after)
+        self.assertEqual(run(self.root, "update")[1].strip(), "Nothing to update.")
+
+
 class FolderMoves(ClosedVault):
     """ADR-022: update adds the numbered folders; migrate moves notes out of 1-product/, 2-work/ and 3-record/."""
 

@@ -48,6 +48,8 @@ import json
 import re
 import sys
 from collections.abc import Iterator
+from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 # ---- schema (read from _meta/schema.json; _meta/schema.md is the page a person reads) ----
@@ -285,6 +287,75 @@ class Vault:
         """``_meta/vault.json`` as a dict, or ``{}`` when it is missing or unreadable."""
         return read_vault_json(self.root)
 
+    @cached_property
+    def projects(self) -> list[Project]:
+        """The projects of this vault: at least one."""
+        return read_projects(self.config())
+
+    def project_of(self, change: Note) -> Project | None:
+        """The project that owns the change's ``repo``; the only one when the change names no repo, else ``None``."""
+        name = " ".join(as_list(change.fm.get("repo"))).strip()
+        if len(self.projects) == 1 and (not name or not self.projects[0].listed):
+            return self.projects[0]
+        owners = [p for p in self.projects if name in p.repos]
+        return owners[0] if len(owners) == 1 else None  # two owners is a settings error: neither one's opt-in counts
+
+
+# ---- projects (schema section 9) ------------------------------------------------
+PROJECT_KEYS = ("repo", "ado", "allowSelfApproval")  # they move from the top of vault.json into each entry of the list
+PROJECT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+@dataclass
+class Project:
+    """One project of a vault, from its entry in ``projects`` or from the keys of a vault with no list."""
+
+    name: str
+    charter: str
+    repos: dict[str, str] = field(default_factory=dict)  # repo name -> its address
+    self_approval: bool = False
+    listed: bool = True  # False: built from the old keys
+    faults: list[str] = field(default_factory=list)
+
+
+def repo_name(url: str) -> str:
+    """The name of the repo at ``url``: the last part of its path, without ``.git``."""
+    return re.split(r"[/:]", url.strip().rstrip("/"))[-1].removesuffix(".git")
+
+
+def has_project_list(config: dict) -> bool:
+    return "projects" in config
+
+
+def read_projects(config: dict) -> list[Project]:
+    """The ``projects`` list, or one project built from the old keys when there is no list."""
+    if not has_project_list(config):
+        url = str(config.get("repo") or "")
+        repos = {repo_name(url): url} if repo_name(url) else {}
+        return [Project(str(config.get("project") or ""), "charter", repos, config.get("allowSelfApproval") is True, listed=False)]
+    entries = config["projects"] if isinstance(config["projects"], list) else []
+    return [read_project(entry, i) for i, entry in enumerate(entries, 1)]
+
+
+def read_project(entry: object, place: int) -> Project:
+    """One entry of the list, with what is wrong in its shape."""
+    if not isinstance(entry, dict):
+        return Project("", "", faults=[f"entry {place} is not an object"])
+    name = str(entry.get("name") or "")
+    found = Project(name, str(entry.get("charter") or ""), self_approval=entry.get("allowSelfApproval") is True)
+    if not PROJECT_NAME.fullmatch(name):
+        found.faults.append(f"entry {place} has the name '{name}'; use lowercase words joined with hyphens" if name else f"entry {place} has no name")
+    repos = entry.get("repos") or []
+    for repo in repos if isinstance(repos, list) else [repos]:
+        label = str(repo.get("name") or "") if isinstance(repo, dict) else ""
+        if not label:
+            found.faults.append(f"project '{name}' has a repo with no name")
+        elif label in found.repos:
+            found.faults.append(f"project '{name}' lists the repo '{label}' twice")
+        else:
+            found.repos[label] = str(repo.get("url") or "")
+    return found
+
 
 # ---- managed files ------------------------------------------------------------
 def read_vault_json(root: Path) -> dict:
@@ -501,7 +572,8 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
     block = managed_block(managed)
     new_config = dict(config)
     new_config["schemaVersion"] = SCHEMA_VERSION
-    new_config.setdefault("allowSelfApproval", False)
+    if not has_project_list(config):  # with a list, each project has its own setting
+        new_config.setdefault("allowSelfApproval", False)
     new_config.setdefault("lexicons", {})
     new_config["lexicons"] = {**new_config["lexicons"], "universal": f"{PLUGIN_NAME}@{block['version']}"}
     new_config["managed"] = block
@@ -1222,10 +1294,18 @@ def lint_closed_change(n: Note, v: Vault, tasks: dict[str, list[Note]], f: Findi
     if open_tasks:
         f.add("close-open-task", n, f"{n.rel}: {len(open_tasks)} task(s) still open ({', '.join(open_tasks)})")
     author = person_words(prop(n, "owner"))
-    if not author or v.config().get("allowSelfApproval") is True:
+    project = v.project_of(n)
+    if not author or (project is not None and project.self_approval):
         return
     if any(same_person(author, person_words(approver)) for approver in approved):
-        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); this vault has not enabled allowSelfApproval")
+        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); {self_approval_off(project)}")
+
+
+def self_approval_off(project: Project | None) -> str:
+    """Why an author may not approve their own change."""
+    if project is None:
+        return "its repo is in no project of this vault, so no allowSelfApproval applies"
+    return f"project '{project.name}' has not enabled allowSelfApproval" if project.listed else "this vault has not enabled allowSelfApproval"
 
 
 def is_capability_part(n: Note | None, v: Vault) -> bool:
@@ -1379,6 +1459,33 @@ def lint_managed(v: Vault, config: dict, warns: list[str]) -> None:
             warns.append(f"{rel}: managed file was edited by hand; vault-update will overwrite it")
 
 
+def lint_projects(v: Vault, config: dict, f: Findings) -> None:
+    """The project list in the settings (schema section 9). A vault with no list has nothing to check here."""
+    if not has_project_list(config):
+        return
+    for key in (k for k in PROJECT_KEYS if k in config):
+        f.add("project-old-key", None, f"{VAULT_JSON}: '{key}' at the top is ignored, because the vault has a project list; move it into its project's entry")
+    if not v.projects:
+        f.add("project-settings", None, f"{VAULT_JSON}: 'projects' names no project; list at least one, or remove it")
+    seen_projects: set[str] = set()
+    owner: dict[str, str] = {}
+    for p in v.projects:
+        faults = list(p.faults)
+        if p.name and p.name in seen_projects:
+            faults.append(f"two projects are named '{p.name}'")
+        seen_projects.add(p.name)
+        for repo in p.repos:
+            if repo in owner:
+                faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
+            owner.setdefault(repo, p.name)
+        for fault in faults:
+            f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
+        if not p.charter:
+            f.add("project-charter", None, f"{VAULT_JSON}: project '{p.name}' names no charter; name its charter note")
+        elif v.resolve(p.charter) is None:
+            f.add("project-charter", None, f"{VAULT_JSON}: the charter of project '{p.name}', [[{p.charter}]], was not found")
+
+
 def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
     f = Findings()
     f.errs.extend(f"duplicate note name: {d} (wikilinks become ambiguous)" for d in v.dupes)
@@ -1412,6 +1519,7 @@ def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
         lint_tags(n, areas, f)
         lint_body(n, avoid, patterns, f)
         lint_names(n, f)
+    lint_projects(v, config, f)
     lint_managed(v, config, f.warns)
     errs, warns = f.errs, f.warns
     print("".join(f"ERROR {e}\n" for e in errs) + "".join(f"WARN  {w}\n" for w in warns), end="")
