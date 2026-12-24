@@ -85,7 +85,7 @@ Create it as the provider reference describes, with:
 
 Every PR must be linked to its parent user story. The `#{story-id}` mention in the description is not enough.
 
-- Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, ask the user before creating the PR
+- Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, stop and ask the user before creating the PR. The one exception is a change whose TL;DR has a "No issue" line: a person already said that it needs none. Then leave `[#{story-id}]` and `Resolves` out, and say in the description that the change has no issue
 - Link the work item and verify the link as the provider reference describes
 
 ### 5. Assign Reviewers

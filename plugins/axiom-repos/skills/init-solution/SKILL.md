@@ -13,7 +13,7 @@ Set up the current repository's `.teamwork/` files. Preview every proposed write
 2. Read `.teamwork/project.json` when it exists. If it is invalid JSON or is not an object, ask the engineer to fix it before continuing.
 3. Check for `.teamwork/team.json`, `.teamwork/hooks/check_version_bump.py`, and `.teamwork/databricks.json`. Existing files stay in place. Workflow and template overrides are maintained by the solution.
 
-If the engineer only wants to link a vault, or `axiom-design:vault-init` supplies the vault name for linking, go directly to steps 4 and 7. Preview only the addition of `vault` to `project.json`, or a new file containing only that key. This path needs no provider choice, remote lookup, or provider credentials.
+If the engineer only wants to link a vault, or `axiom-design:vault-init` supplies the vault name for linking, go directly to steps 4 and 7. Preview only the addition of `vault` to `project.json`, or a new file containing only that key. This path needs no provider choice, remote lookup, or provider credentials. When the file has no `provider` and no `organization`, say in the preview that the vault link works without one, but the branch, issue, and pull request skills stop until a provider is set. Offer to go through steps 2 and 3 now, and carry on with the link alone if the engineer declines.
 
 ## 2. Select the provider
 

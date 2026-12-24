@@ -1,6 +1,6 @@
 {
   "name": "axiom-repos",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "PRs, reviews, branching, and project lookups for GitHub and Azure DevOps, work-item authoring on both, plus Azure DevOps boards",
   "author": { "name": "Axiom Team" },
   "repository": "https://github.com/rustyswayne/axiom-marketplace",

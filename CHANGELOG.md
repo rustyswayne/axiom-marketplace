@@ -4,6 +4,11 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-repos
 
+### 2.1.0 — 2026-12-24
+
+- `git-branching` makes no branch for a design vault's change until the change has its story or issue, or a person has said that it needs none. `pull-requests` accepts that answer.
+- `init-solution`, when it only links a vault, says that the other skills stop until the repo has a provider, and offers to set one. **A repo set up with only a vault link needs `/axiom-repos:init-solution` once.**
+
 ### 2.0.0 — 2026-12-24
 
 - `axiom-ado` is now `axiom-repos`, and `ado-project` is now `repo-project`. Commands change from `/axiom-ado:` to `/axiom-repos:`, and the old names stop working. Solution settings, templates, and overrides stay as they are.

@@ -14,7 +14,7 @@ For `{member-name}`, run `gh api --hostname github.com user --jq .login` and use
 
 ## Issue Lookup
 
-If the user gave no issue number, ask for it. Read the issue before you name the branch:
+If the user gave no issue number, take it from the change's `ado`, or ask for it. Skip this lookup for a change whose note says it needs no issue. Read the issue before you name the branch:
 
 ```bash
 gh issue view {story-id} --repo github.com/OWNER/REPO --json number,title,state,url
