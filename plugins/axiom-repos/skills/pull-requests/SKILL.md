@@ -63,7 +63,13 @@ git push -u origin {branch-name}
 
 ### 2. Draft the Close (When the Work Is a Change)
 
-When `.teamwork/project.json` has a `vault` entry, look in that design vault for a change (`type: change`) whose `ado` lists the story (on GitHub, the issue number). With none, skip to step 3, except on GitHub: there, when an open change has an empty `ado`, first ask the user whether this PR builds one of them. If it does, write the issue number in its `ado` and draft its close.
+When `.teamwork/project.json` has a `vault` entry, find the change (`type: change`) that this PR builds in that design vault. Look in this order, on both providers, and stop at the first match:
+
+- **The branch is named after an open change's note, with no story ID,** and that change's TL;DR has a "No issue" line: that is the change. Leave its `ado` empty, draft its close, and follow **A change with no issue** below for the rest of the lifecycle
+- **A change's `ado` lists the story** (on GitHub, the issue number): draft its close
+- **On GitHub only,** an open change has an empty `ado` and no "No issue" line: ask the user whether this PR builds it. If it does, write the issue number in its `ado` and draft its close
+
+With no match, skip to step 3. To draft the close:
 
 1. Answer the three questions under the change's `## Close`, one line each, from the change and the branch's commits: what the product can do now, what someone running it must do differently, and who must be told and what must be migrated. "Nothing" is an answer; write it. Write the answers into the change, and show them to the user before you open the PR
 2. When `axiom-design` is installed, run the rest of the draft steps of `axiom-design:vault-close`: each part's update under the Delta, and the tests the change touches
