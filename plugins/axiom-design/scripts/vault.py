@@ -1678,7 +1678,7 @@ def lint_body(n: Note, avoid: dict[str, str], patterns: dict[str, re.Pattern], f
     if answers:
         f.add("answer-to-check", n, f"{n.rel}: {answers} answer(s) to check (%% ANSWERED: ... %%); read each one, then remove its marker")
     if comments:
-        f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run the review pass in design-docs")
+        f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run axiom-design:note-review")
     if n.type not in NO_COMMENT_TYPES and n.prose.count("%%") % 2:
         f.add("unclosed-comment", n, f"{n.rel}: unclosed %% comment; the rest of the note is hidden in Obsidian")
 

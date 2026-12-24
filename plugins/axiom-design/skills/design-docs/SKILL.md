@@ -1,6 +1,6 @@
 ---
 name: design-docs
-description: "Write and revise design documents and architecture decision records (ADRs) in the team's design vault. In a schema v2 vault a design is a short hub note plus part notes and a log, linked to the requirements, principles, and decisions it depends on; in a legacy vault it is one dated document. Use when: creating a design doc or an ADR, documenting a technical approach or an architectural decision, splitting a long design into parts, processing inline review comments (%% ... %%) in a design, changing a design's status, or checking a plan against existing ADRs. Activates for design doc, design document, ADR, architecture decision, write a design, review comments, promote to ADR, supersede a decision."
+description: "Write and revise design documents and architecture decision records (ADRs) in the team's design vault. In a schema v2 vault a design is a short hub note plus part notes and a log, linked to the requirements, principles, and decisions it depends on; in a legacy vault it is one dated document. Use when: creating a design doc or an ADR, documenting a technical approach or an architectural decision, splitting a long design into parts, or checking a plan against existing ADRs. Activates for design doc, design document, ADR, architecture decision, write a design, review comments, promote to ADR, supersede a decision. In a schema v2 vault, axiom-design:note-review answers review comments (%% ... %%) and moves a note's status; in a legacy vault, this skill does both."
 ---
 
 # Design docs
@@ -87,11 +87,7 @@ Status lives in the `status` property and nowhere else: no status tag, no `**Sta
 
 `draft` → `proposed` → `accepted` → `done`, plus `parked`, `dropped`, and `superseded`. The list comes from the schema file, and `uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema` prints it.
 
-- **To `proposed`:** every open question has an owner.
-- **To `accepted`:** check every claim the design relies on against documentation, source, or a quick test, especially platform and API behavior. This step is mandatory. Then settle with the engineer whether the design is one change or several, and whether several share one goal (an epic), because that is cheapest to decide here.
-- **Say when it was not read line by line.** A note accepted without a line-by-line review, such as one in a batch, gets `reviewed: partial`. The review queue lists it until someone reads it and sets `full` or removes the property.
-- **Breaking items get their own yes.** Before a status change, list each note that supersedes another, or moves, removes, or retires something people see. Say in plain words what changes for them: what they lose, see move, or must redo. Ask for a yes on each one. Notes that only add may be accepted together.
-- **Every status change** gets one log row.
+**`axiom-design:note-review` moves the status** of a design, a part, or a decision, as it does for every other note. It holds the checks, asks for a yes on each thing people lose, and writes the row. When a design is accepted, it hands the work over to `axiom-design:change`.
 
 ## 6. Editing an existing note
 
@@ -102,30 +98,7 @@ Status lives in the `status` property and nowhere else: no status tag, no `**Sta
 
 ## 7. Inline review comments
 
-A reviewer leaves `%% ... %%` comments in a note (Obsidian hides them in reading view). Find them first: lint warns on every note that still has one. Process them in one pass:
-
-| Marker | Do |
-|---|---|
-| `%% QUESTION: ... %%` | Answer it in the text. If there is no answer yet, add it to the hub's open questions with an owner |
-| `%% REVIEW: ... %%` | Revise the nearest section to address it |
-| `%% CODE: ... %%` | Add a conceptual, non-working snippet to the part `{slug}.snippets.md` (create it from `part.md` if needed), under a new `## S{n}` heading, and link it from the sentence: `[[{slug}.snippets#S3\|S3]]` |
-| `%% PROMPT: ... %%` | Replace the marker with a fenced `prompt` block under the paragraph. Write a Claude Design planning prompt from the text around the marker: the assignment, what to keep, the elements top to bottom with real example content, the states, the do-not-show list, and the design system by name |
-
-Leave `%% ANSWERED: ... %%` where it is. It marks an answer that a person has not checked yet, not a new comment; lint counts it apart. Remove one only when the person says they checked it. A marker with no type is a `REVIEW`. A marker inside a code fence is code, not a comment. A marker `ACCEPT`, `REJECT`, or `DECISION` is no longer a type: change neither the text nor the status, log the comment like any other, and say it is no longer a marker. Tell the engineer that a status change must be asked for, and for `DECISION` offer the ADR step in section 8. No markers found: say so and change nothing.
-
-**Prompts live in the text** where the comment was, in a fence tagged `prompt`, so the engineer can copy it into Claude Design. Fenced blocks do not count toward the word budget. Do not move prompts to another note. Write what the engineer should paste, and nothing else, inside the fence.
-
-**One log row per comment.** Put the change in Change, the quoted comment and the section it was on in Why, and the reviewer in Who. Quote the comment as written, without its `%%` marks, so lint does not see it as an open comment. When the section was a guess, write `(section inferred)` and confirm it with the engineer.
-
-| Situation | Do |
-|---|---|
-| No heading above the comment | Infer the section from keywords, mark it `(section inferred)`, and confirm |
-| The comment asks for a link to a note that does not exist | Link only notes that exist. Add the need to the hub's open questions |
-| A `QUESTION` is answered later | Tick the open question and link its log row: `[[{slug}.log#R07\|R07]]` |
-| A `CODE` marker, no snippets part yet | Create `{slug}.snippets.md`, add it to the hub's Parts table, then add `S1` |
-| A `PROMPT` marker, the text is too thin to write from | Ask one question, or leave the marker and say what is missing |
-
-Changing a status is not a marker. The engineer asks for it, and the checks in section 5 apply. A decision that binds later work is handled in section 8, not by a marker.
+`%% ... %%` comments in a note, and the `ANSWERED` markers that a person has not checked, belong to `axiom-design:note-review`. Use it when a note has any, and never remove one here. Lint warns on each note that has one.
 
 ## 8. Decisions (ADRs)
 
