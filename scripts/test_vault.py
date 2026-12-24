@@ -1596,6 +1596,21 @@ class Closes(ClosedVault):
                 found = self.findings()
                 self.assertEqual(any("approved by its own author" in line for line in found), configured is not True)
 
+    def test_self_approval_matches_linked_owners_and_approvers(self):
+        self.verify_part()
+        self.release()
+        heading_link = '"[[stakeholders#Alex Kim]]"'
+        for owner, approver in (
+            (heading_link, heading_link),
+            ("Alex Kim", heading_link),
+            ('"[[Alex Kim]]"', "Alex Kim"),
+            ('"[[people/Alex Kim|Alex Kim]]"', "Alex Kim"),
+            (heading_link, "Alex Kim"),
+        ):
+            with self.subTest(owner=owner, approver=approver):
+                self.closed(owner=owner, approved_by=approver)
+                self.assertTrue(any("approved by its own author" in line for line in self.findings()))
+
     def test_self_approval_permission_does_not_record_an_approval(self):
         config = vault.read_vault_json(self.root)
         config["allowSelfApproval"] = True

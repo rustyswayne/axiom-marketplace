@@ -1221,19 +1221,25 @@ def lint_closed_change(n: Note, v: Vault, tasks: dict[str, list[Note]], f: Findi
     open_tasks = [k.name for k in tasks.get(n.name, []) if k.status not in CLOSED]
     if open_tasks:
         f.add("close-open-task", n, f"{n.rel}: {len(open_tasks)} task(s) still open ({', '.join(open_tasks)})")
-    owner = prop(n, "owner").split(" (", 1)[0]
-    if owner.startswith("[[") and owner.endswith("]]"):
-        owner = owner[2:-2].split("|", 1)[0].partition("#")[2]
-    author = owner.casefold().split()
+    author = person_words(prop(n, "owner"))
     if not author or v.config().get("allowSelfApproval") is True:
         return
-    if any(same_person(author, approver.casefold().split()) for approver in approved):
+    if any(same_person(author, person_words(approver)) for approver in approved):
         f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); this vault has not enabled allowSelfApproval")
 
 
 def is_capability_part(n: Note | None, v: Vault) -> bool:
     """A part whose hub is a capability: the only note the close stamps with ``verified``."""
     return n is not None and n.type == "part" and any((h := v.resolve(t)) is not None and h.type == "capability" for t in n.rels["parent"])
+
+
+def person_words(value: str) -> list[str]:
+    """Read a person's name from plain text or a wiki link target."""
+    name = value.split(" (", 1)[0].strip()
+    if name.startswith("[[") and name.endswith("]]"):
+        target = name[2:-2].split("|", 1)[0]
+        name = target.split("#", 1)[-1].rsplit("/", 1)[-1]
+    return name.casefold().split()
 
 
 def same_person(a: list[str], b: list[str]) -> bool:

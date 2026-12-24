@@ -49,6 +49,7 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 ### 2.1.0 — 2026-12-23
 
 - A project can opt into explicit author self-approval with the vault's `allowSelfApproval` setting, which defaults to `false`.
+- Vault lint compares wiki links such as `[[stakeholders#Alex Kim]]` with plain names in `owner` and `approved_by`. Existing vaults may see new self-approval warnings after updating.
 
 ### 2.0.1 — 2026-12-23
 
