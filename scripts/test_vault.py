@@ -1953,6 +1953,37 @@ class Migrate(TempVault):
                 self.assertTrue(step.__doc__)
 
 
+class AnswersAndHistory(TempVault):
+    """From 2.14.0 an answer keeps a marker until a person checks it, and a History section costs no words."""
+
+    TERM = 'type: term\nschema: "2.5.0"\nstatus: accepted\nsummary: A word.\ncreated: 2026-12-10'
+
+    def findings(self) -> list[str]:
+        return [line for line in self.lint()[1] if line.startswith(("ERROR", "WARN"))]
+
+    def test_answers_to_check_are_counted_apart_from_open_comments(self):
+        note(self.root, "20-lexicon/lot.md", self.TERM, "One. %% QUESTION: Why? %%\n\nTwo. %% ANSWERED: H01 %%\n\nThree. %% It is ANSWERED already %%\n")
+        found = self.findings()
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(any("lot.md: 1 answer(s) to check" in line for line in found), found)
+        self.assertTrue(any("lot.md: 2 unprocessed review comment(s)" in line for line in found), found)
+
+    def test_a_checked_answer_leaves_no_finding(self):
+        note(self.root, "20-lexicon/lot.md", self.TERM, "One. %%ANSWERED: H01%%\n")
+        self.assertEqual(len(self.findings()), 1)
+        note(self.root, "20-lexicon/lot.md", self.TERM, "One.\n")
+        self.assertEqual(self.findings(), [])
+
+    def test_history_does_not_count_toward_the_word_budget(self):
+        budget = vault.WORD_BUDGET["term"]
+        rows = "".join(f"| H{i:02} | 2026-12-10 | {'word ' * 30}| A question | Alex |\n" for i in range(1, 11))
+        history = f"\n## History\n\n| ID | Date | Change | Why | Who |\n|---|---|---|---|---|\n{rows}"
+        note(self.root, "20-lexicon/lot.md", self.TERM, "word " * budget + "\n" + history)
+        self.assertEqual(self.findings(), [])
+        note(self.root, "20-lexicon/lot.md", self.TERM, "word " * budget + "\n" + history + "\n## After\n\nwords\n")  # text after it still counts
+        self.assertTrue(any("(budget 200)" in line for line in self.findings()))
+
+
 class ProjectVault(ClosedVault):
     """Helpers for a vault with a project list in its settings."""
 

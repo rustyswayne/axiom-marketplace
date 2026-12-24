@@ -149,7 +149,9 @@ FENCE = re.compile(r"```.*?```", re.S)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}")
 STATUS_LINE = re.compile(r"^\*\*Status:\*\*", re.M)
-REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # an unprocessed reviewer comment
+REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # a reviewer's comment, or the marker of an answer
+ANSWER_MARKER = re.compile(r"%%\s*ANSWERED\b")  # its comment is answered; a person has not checked the answer yet
+HISTORY = re.compile(r"^## History[ \t]*\n.*?(?=^## |\Z)", re.S | re.M)  # one row per answered comment
 NO_COMMENT_TYPES = {"log", "inbox"}  # a log row quotes a comment; an inbox note keeps raw words
 
 # ---- managed and seeded files (ADR-003) --------------------------------------
@@ -249,7 +251,7 @@ class Note:
         self.schema = " ".join(as_list(self.fm.get("schema"))).strip()  # the template version it was made from
         prose = INLINE_CODE.sub("", FENCE.sub("", self.body))
         self.prose = prose
-        self.words = len(prose.split())
+        self.words = len(HISTORY.sub("", prose).split())  # a note is not longer because its comments were answered
         self.body_links = [t.strip() for t in WIKI.findall(prose)]  # links inside code are examples
         self.rels = {r: link_targets(self.fm.get(r)) for r in RELATIONS}
 
@@ -1185,7 +1187,11 @@ def lint_body(n: Note, avoid: dict[str, str], patterns: dict[str, re.Pattern], f
         f.add("strikethrough", n, f"{n.rel}: strikethrough; put history in the log, keep the note current")
     for w in (w for w in avoid if n.type != "term" and patterns[w].search(n.prose)):
         f.add("avoided-word", n, f"{n.rel}: uses '{w}'; lexicon says use [[{avoid[w]}]]")
-    comments = 0 if n.type in NO_COMMENT_TYPES else len(REVIEW_COMMENT.findall(n.prose))
+    markers = [] if n.type in NO_COMMENT_TYPES else REVIEW_COMMENT.findall(n.prose)
+    answers = sum(bool(ANSWER_MARKER.match(m)) for m in markers)
+    comments = len(markers) - answers
+    if answers:
+        f.add("answer-to-check", n, f"{n.rel}: {answers} answer(s) to check (%% ANSWERED: ... %%); read each one, then remove its marker")
     if comments:
         f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run the review pass in design-docs")
     if n.type not in NO_COMMENT_TYPES and n.prose.count("%%") % 2:

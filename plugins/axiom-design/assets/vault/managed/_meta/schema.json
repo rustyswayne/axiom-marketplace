@@ -42,6 +42,7 @@
     "strikethrough": {"level": "warning", "since": "2.0.0"},
     "avoided-word": {"level": "warning", "since": "2.0.0"},
     "review-comment": {"level": "warning", "since": "2.0.0"},
+    "answer-to-check": {"level": "warning", "since": "2.0.0"},
     "unclosed-comment": {"level": "warning", "since": "2.0.0"},
     "dated-name": {"level": "warning", "since": "2.0.0"},
     "hub-name": {"level": "warning", "since": "2.0.0"},
