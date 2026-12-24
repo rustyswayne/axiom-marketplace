@@ -5,7 +5,7 @@ The branch rules are in the skill's `SKILL.md` and apply here too.
 ## Resolve Branch Pattern
 
 1. Read the settings file that the provider check named.
-2. Take `github.owner`, `github.repo`, and `github.branchPattern`. If `owner` or `repo` is missing, offer `axiom-ado:init-solution` and stop.
+2. Take `github.owner`, `github.repo`, and `github.branchPattern`. If `owner` or `repo` is missing, offer `axiom-repos:init-solution` and stop.
 3. If `branchPattern` is not set, default to `{story-id}-{slug}`
 
 `{story-id}` is the GitHub issue number, and `{slug}` comes from that issue's title.

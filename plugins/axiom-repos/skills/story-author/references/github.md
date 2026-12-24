@@ -2,7 +2,7 @@
 
 The templates, draft, validation, and approval steps are in the skill's `SKILL.md`. The sections below carry out its routing and write steps on GitHub with the `gh` CLI. A work item is an issue. No MCP server or helper script is needed.
 
-Take `<owner>` and `<repo>` from `github.owner` and `github.repo` in the settings file that the provider check named. If either is missing, offer `axiom-ado:init-solution` and stop. Replace each placeholder before running a command. The commands work in PowerShell and bash.
+Take `<owner>` and `<repo>` from `github.owner` and `github.repo` in the settings file that the provider check named. If either is missing, offer `axiom-repos:init-solution` and stop. Replace each placeholder before running a command. The commands work in PowerShell and bash.
 
 ## Prerequisites
 

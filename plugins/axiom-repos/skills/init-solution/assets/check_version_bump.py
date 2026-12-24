@@ -11,7 +11,7 @@ pulls already-merged paths into the diff.
 (``git diff --name-only <merge-base> HEAD``). Uncommitted edits are not included, so
 scratch changes cannot trigger a bump and an uncommitted version edit cannot satisfy it.
 
-Scaffolded by axiom-ado:init-solution. It does nothing until you implement it:
+Scaffolded by axiom-repos:init-solution. It does nothing until you implement it:
 
 1. Write this solution's rule in ``check_version_bump``. For example, compare a
    ``version.json`` or ``pyproject.toml`` with its content at ``base_ref``

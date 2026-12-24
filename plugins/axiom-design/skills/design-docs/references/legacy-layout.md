@@ -193,8 +193,8 @@ Example path: `$DESIGN_DOCS_VAULT/Designs/2026-06-11-design-title.md`
 
 1. **Validate assumptions against available documentation** — before accepting, re-read every claim the design relies on (especially platform/API behavior) and confirm it against authoritative docs, source, or a quick test. Resolve all **Open Questions** and any assumption noted under **Consequences → Neutral**. **This step is mandatory and must not be skipped** — an unverified platform assumption is what invalidated the per-user-dev-pipeline-isolation design (see `2026-07-16-per-user-dev-pipeline-isolation-fix`, Status History, 2026-07-20 correction).
 2. Once approved, update Status to **Accepted**
-3. Create a user story in ADO using the `axiom-ado:story-author` skill to track implementation
-4. Create a feature branch using the `axiom-ado:git-branching` skill, passing the new story ID to resolve the branch name from `.teamwork/project.json`
+3. Create a user story in ADO using the `axiom-repos:story-author` skill to track implementation
+4. Create a feature branch using the `axiom-repos:git-branching` skill, passing the new story ID to resolve the branch name from `.teamwork/project.json`
 5. Keep the vault copy as the authoritative record
 
 > **Note:** Nothing is copied to the repo. ADRs and design documents stay in the vault.
@@ -518,7 +518,7 @@ When a design is accepted and represents a decision that will constrain future c
 1. **Share early** — Get feedback while it's still a draft
 2. **Update based on feedback** — Keep iterating
 3. **Document decisions** — If your design leads to a major decision, promote it to an ADR
-4. **Implement** — Create a user story with the `axiom-ado:story-author` skill, then create a feature branch with the `axiom-ado:git-branching` skill using the new story ID. Reference this design document in your commits and ADRs.
+4. **Implement** — Create a user story with the `axiom-repos:story-author` skill, then create a feature branch with the `axiom-repos:git-branching` skill using the new story ID. Reference this design document in your commits and ADRs.
 5. **Archive if needed** — When a design reaches a terminal status (Implemented, Abandoned, or Superseded), move the design doc to `$DESIGN_DOCS_VAULT/Designs/_archive/`. Companion files in `_discussions/` and `_snippets/` **stay where they are** — never move them. Adjust the links the same way for both:
    - In the **archived design doc**, the `discussions:` and `snippets:` frontmatter links keep pointing at the unchanged `_discussions/` and `_snippets/` paths (the inline `DN`/`SM` back-links also stay as-is).
    - In each **companion file** (review log and snippets file), update its `related_design:` frontmatter to the new archive location: `[[../_archive/YYYY-MM-DD-{slug}]]`.

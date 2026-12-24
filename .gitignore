@@ -8,7 +8,7 @@ dist/
 # Personal Codex settings for the local vault path
 /.codex/config.toml
 
-# Secrets: the ADO_PAT that axiom-ado's story helper reads from a .env file
+# Secrets: the ADO_PAT that axiom-repos's story helper reads from a .env file
 .env
 .env.*
 

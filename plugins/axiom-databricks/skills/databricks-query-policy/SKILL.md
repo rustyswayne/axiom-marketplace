@@ -95,7 +95,7 @@ State the catalog you used when you show results.
 Use when the engineer wants to save a profile, or when `.teamwork/databricks.json` does not exist. It has two modes:
 
 - **Write mode** (the default): collect and check the values, then show the file and write it
-- **Collect-only mode**: collect and check the values, then return the finished file content and **write nothing**. `axiom-ado:init-solution` calls this mode, because it writes every `.teamwork` file in one approved step
+- **Collect-only mode**: collect and check the values, then return the finished file content and **write nothing**. `axiom-repos:init-solution` calls this mode, because it writes every `.teamwork` file in one approved step
 
 Steps:
 

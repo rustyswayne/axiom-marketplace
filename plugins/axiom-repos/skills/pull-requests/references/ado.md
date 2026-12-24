@@ -6,7 +6,7 @@ The lifecycle steps and shared rules are in the skill's `SKILL.md`. The sections
 
 - Read `.teamwork/project.json` to resolve `{repoGuid}`, `{project}`, the project GUID, and the target branch.
 - Read `.teamwork/team.json` when assigning reviewers, to resolve `adoId` from short names
-- The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-ado:ado-project`
+- The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-repos:repo-project`
 
 ## Create Pull Request (Step 3)
 
@@ -39,4 +39,4 @@ Call `repo_pull_request_write` with `action: "update"`, `autoComplete: true`, `m
 
 ## Vote Values
 
-The vote values are in `axiom-ado:ado-project`.
+The vote values are in `axiom-repos:repo-project`.

@@ -12,7 +12,7 @@ from pathlib import Path
 
 SETTINGS = Path(".teamwork/project.json")
 SETUP_MESSAGE = (
-    "Repository provider is not configured. Run axiom-ado:init-solution "
+    "Repository provider is not configured. Run axiom-repos:init-solution "
     "to set up GitHub or Azure DevOps."
 )
 

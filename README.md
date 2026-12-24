@@ -10,7 +10,7 @@ Claude Code keeps the installed copy in `~/.claude/plugins/`. **Don't edit it**,
 |---|---|---|
 | `axiom-design` | `design-docs`, `ux-flow`, `ux-flow-trace-check`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, `vault-close` | Design docs and ADRs, the staged UX flow, and changes with their tasks in a design vault (Obsidian), plus setting up, refreshing, checking, querying, and briefing from a schema v2 vault, and keeping its vocabulary consistent |
 | `axiom-engineering` | `code-review`, `git-workflow`, `python-quality` | Code review, git branching and commits, and Python quality standards, in any repo |
-| `axiom-ado` | `ado-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, `init-solution` | PRs, reviews, branching, and lookups for GitHub and Azure DevOps, work-item authoring on both, plus Azure DevOps boards, in any repo that has a `.teamwork/` folder |
+| `axiom-repos` | `repo-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, `init-solution` | PRs, reviews, branching, and lookups for GitHub and Azure DevOps, work-item authoring on both, plus Azure DevOps boards, in any repo that has a `.teamwork/` folder |
 | `axiom-databricks` | `databricks-query-policy` | A solution's own Databricks query rules: its profile and warehouse, query policies, and sensitive results. Everything else Databricks comes from the official `databricks` plugin |
 | `axiom-comms` | `comms` | The team's communication rules (answer first, short lines, ranked choices, sharp questions) added to every session by a hook, and a skill for rewriting long text to them |
 
@@ -23,8 +23,9 @@ Each prerequisite comes with a command that shows it works.
 | Claude Code | already installed | already installed | `claude --version` |
 | git | Git for Windows | `brew install git` | `git ls-remote https://github.com/rustyswayne/axiom-marketplace` |
 | `uv` (runs the installer and the skills' Python scripts) | `winget install astral-sh.uv` | `brew install uv` | `uv --version` |
-| The `azure-devops` MCP server, signed in (for `axiom-ado`) | configured in your Claude Code settings | configured in your Claude Code settings | `/mcp` lists `azure-devops` as connected |
-| An Azure DevOps credential (for `axiom-ado:story-author` in an Azure DevOps repo only): an `az` login, or else an `ADO_PAT` with work-item write scope | `winget install Microsoft.AzureCLI`, then `az login`; or the PAT in your environment or a git-ignored `.env` at or above the repo root | `brew install azure-cli`, then `az login`; or the PAT, the same | `az account show`, or the helper command under Verify prints usage |
+| The [GitHub CLI](https://cli.github.com/), signed in (for `axiom-repos` in a GitHub repo) | `winget install GitHub.cli`, then `gh auth login` | `brew install gh`, then `gh auth login` | `gh auth status --hostname github.com` |
+| The `azure-devops` MCP server, signed in (for `axiom-repos` in an Azure DevOps repo) | configured in your Claude Code settings | configured in your Claude Code settings | `/mcp` lists `azure-devops` as connected |
+| An Azure DevOps credential (for `axiom-repos:story-author` in an Azure DevOps repo only): an `az` login, or else an `ADO_PAT` with work-item write scope | `winget install Microsoft.AzureCLI`, then `az login`; or the PAT in your environment or a git-ignored `.env` at or above the repo root | `brew install azure-cli`, then `az login`; or the PAT, the same | `az account show`, or the helper command under Verify prints usage |
 | The official `databricks` plugin (for `axiom-databricks`, and for all other Databricks work) | the installer offers it | the installer offers it | `/plugin` lists `databricks` under **Installed** |
 | A design vault (for `axiom-design`) | the team's shared library, synced | the team's shared library, synced | the folder has `_meta/vault.json` (schema v2) or `Designs/` (legacy). No vault yet, or not linked? See "Set up a design vault" |
 
@@ -60,7 +61,7 @@ If you would rather not run the script, run `claude plugin marketplace add` as a
 ```bash
 claude plugin install axiom-design@axiom --scope user
 claude plugin install axiom-engineering@axiom --scope user
-claude plugin install axiom-ado@axiom --scope user
+claude plugin install axiom-repos@axiom --scope user
 claude plugin install axiom-databricks@axiom --scope user
 claude plugin install axiom-comms@axiom --scope user
 claude plugin install databricks@claude-plugins-official --scope user
@@ -83,7 +84,7 @@ The result looks like this (other keys you already have are left out):
   "enabledPlugins": {
     "axiom-design@axiom": true,
     "axiom-engineering@axiom": true,
-    "axiom-ado@axiom": true,
+    "axiom-repos@axiom": true,
     "axiom-databricks@axiom": true,
     "axiom-comms@axiom": true
   }
@@ -102,17 +103,30 @@ rm -rf ~/.claude/skills/ux-flow ~/.claude/skills/ux-flow-trace-check
 Remove-Item -Recurse -Force "$HOME\.claude\skills\ux-flow", "$HOME\.claude\skills\ux-flow-trace-check"
 ```
 
+## Moving from axiom-ado
+
+`axiom-repos` 2.0.0 is the new name of `axiom-ado`, and `repo-project` is the new name of `ado-project`. The old commands, such as `/axiom-ado:story-author`, stop working. Solution settings, templates, and overrides stay as they are. Edit any note or instruction of your own that names `axiom-ado:`.
+
+| Tool | Steps |
+|---|---|
+| Claude Code | `claude plugin marketplace update axiom`. The marketplace's rename map moves the install. If `claude plugin list` does not show `axiom-repos` enabled, run `claude plugin install axiom-repos@axiom --scope user` |
+| Codex | `codex plugin marketplace upgrade axiom`, then `codex plugin add axiom-repos@axiom` and `codex plugin remove axiom-ado@axiom` |
+| Copilot CLI | `copilot plugin marketplace update axiom`, then `copilot plugin install axiom-repos@axiom`. If `axiom-ado` still shows, run `copilot plugin uninstall axiom-ado@axiom` |
+| Antigravity CLI | Update your checkout, then `agy plugin install ./plugins/axiom-repos` and `agy plugin uninstall axiom-ado` |
+
+If managed settings name `axiom-ado@axiom`, an admin changes them to `axiom-repos@axiom`.
+
 ## Verify
 
 Start a new Claude Code session in any folder, then:
 
 1. Run `/plugin`. Under **Installed**, each plugin you installed from `axiom` shows version `1.0.0` or later.
-2. Type `/axiom-design:` and check that `design-docs`, `ux-flow`, `ux-flow-trace-check`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, and `vault-close` are listed. Type `/axiom-engineering:` and check that `code-review`, `git-workflow`, and `python-quality` are listed. Type `/axiom-ado:` and check that `ado-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, and `init-solution` are listed. Type `/axiom-databricks:` and check that `databricks-query-policy` is listed. Type `/axiom-comms:` and check that `comms` is listed.
+2. Type `/axiom-design:` and check that `design-docs`, `ux-flow`, `ux-flow-trace-check`, `vault-init`, `vault-update`, `vault-lint`, `vault-impact`, `vault-brief`, `vault-inbox`, `lexicon`, `vault-upgrade`, `capability`, `change`, and `vault-close` are listed. Type `/axiom-engineering:` and check that `code-review`, `git-workflow`, and `python-quality` are listed. Type `/axiom-repos:` and check that `repo-project`, `git-branching`, `pull-requests`, `pr-reviews`, `story-author`, and `init-solution` are listed. Type `/axiom-databricks:` and check that `databricks-query-policy` is listed. Type `/axiom-comms:` and check that `comms` is listed.
 3. If you installed `axiom-design`, ask Claude to run the formatting check on any note in your vault. It runs `uv run ".../axiom-design/.../scripts/check_md_format.py"` and prints `[OK] Formatting OK.` or a list of findings.
 4. If you will use `story-author`, run its helper. It should print usage, not an error:
 
 ```bash
-uv run "$HOME/.claude/plugins/marketplaces/axiom/plugins/axiom-ado/skills/story-author/scripts/wit_write.py" --help
+uv run "$HOME/.claude/plugins/marketplaces/axiom/plugins/axiom-repos/skills/story-author/scripts/wit_write.py" --help
 ```
 
 ## Updates
@@ -127,7 +141,7 @@ To update by hand:
 claude plugin marketplace update axiom
 claude plugin update axiom-design@axiom
 claude plugin update axiom-engineering@axiom
-claude plugin update axiom-ado@axiom
+claude plugin update axiom-repos@axiom
 claude plugin update axiom-databricks@axiom
 claude plugin update axiom-comms@axiom
 ```
@@ -147,9 +161,9 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Set up a solution repo
 
-Run `/axiom-ado:init-solution` from your solution repository to set up `.teamwork/`. On first setup, confirm the GitHub or Azure DevOps provider suggested by `origin` or choose the other provider. Setup prepares `project.json` and offers a roster and a version-check hook stub. It previews every write and waits for approval. Review the resulting files and commit them.
+Run `/axiom-repos:init-solution` from your solution repository to set up `.teamwork/`. On first setup, confirm the GitHub or Azure DevOps provider suggested by `origin` or choose the other provider. Setup prepares `project.json` and offers a roster and a version-check hook stub. It previews every write and waits for approval. Review the resulting files and commit them.
 
-For GitHub, install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login --hostname github.com` or provide a credential through the CLI environment. Setup reports the effective login and credential source, checks repository visibility, and omits email from new public rosters. In a GitHub repository, `git-branching`, `pull-requests`, `pr-reviews`, `ado-project`, and `story-author` work through `gh`, and boards, backlogs, and iterations are Azure DevOps only. A fine-grained token needs write access to Contents and Pull requests, and read access to Issues, Actions, and Commit statuses. Creating, updating, or commenting on an issue also needs write access to Issues. GitHub offers no Checks permission for fine-grained tokens, so reading PR checks on a private repository may need a classic token or a `gh auth login` sign-in.
+For GitHub, install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login --hostname github.com` or provide a credential through the CLI environment. Setup reports the effective login and credential source, checks repository visibility, and omits email from new public rosters. In a GitHub repository, `git-branching`, `pull-requests`, `pr-reviews`, `repo-project`, and `story-author` work through `gh`, and boards, backlogs, and iterations are Azure DevOps only. A fine-grained token needs write access to Contents and Pull requests, and read access to Issues, Actions, and Commit statuses. Creating, updating, or commenting on an issue also needs write access to Issues. GitHub offers no Checks permission for fine-grained tokens, so reading PR checks on a private repository may need a classic token or a `gh auth login` sign-in.
 
 Repeat setup honors the saved provider, including Azure DevOps configured through the legacy `organization` field even when `origin` is on GitHub. Each solution has one provider for these skills. Selecting Azure DevOps keeps Azure DevOps work-item and board operations available. GitHub pull requests still use GitHub's own tools. Setup can add missing provider settings after approval, and linking only a vault needs no provider sign-in.
 
@@ -157,15 +171,15 @@ A solution can override a default by adding the file below. Add one only when th
 
 | Override | Replaces the default of |
 |---|---|
-| `.teamwork/templates/{type}.md` | the work-item template of that type in `axiom-ado:story-author` |
-| `.teamwork/workflows/git/branch-strategy.md` | `axiom-ado:git-branching` |
-| `.teamwork/workflows/git/create-pr.md` | `axiom-ado:pull-requests` |
-| `.teamwork/workflows/git/review-pr.md` | `axiom-ado:pr-reviews` |
+| `.teamwork/templates/{type}.md` | the work-item template of that type in `axiom-repos:story-author` |
+| `.teamwork/workflows/git/branch-strategy.md` | `axiom-repos:git-branching` |
+| `.teamwork/workflows/git/create-pr.md` | `axiom-repos:pull-requests` |
+| `.teamwork/workflows/git/review-pr.md` | `axiom-repos:pr-reviews` |
 | `.teamwork/workflows/databricks/query-policies.md` | adds rules to `axiom-databricks:databricks-query-policy` (restricted profiles, row limits, required filters, disallowed statements) |
 
 If the solution uses Databricks, `init-solution` also writes `.teamwork/databricks.json` (the profile-to-warehouse map) through `axiom-databricks:databricks-query-policy`. Bundles, pipelines, queries, auth, and the rest of Databricks use the official `databricks` plugin's skills, not skills from this marketplace.
 
-The `axiom-ado:pull-requests` gate runs `.teamwork/hooks/check_version_bump.py` before a PR. The scaffolded stub does nothing, and the gate says "no version policy defined for this solution" until the solution implements its own rule in it.
+The `axiom-repos:pull-requests` gate runs `.teamwork/hooks/check_version_bump.py` before a PR. The scaffolded stub does nothing, and the gate says "no version policy defined for this solution" until the solution implements its own rule in it.
 
 ## Set up a design vault
 

@@ -77,7 +77,7 @@ Every note gets a `summary` of 30 words or fewer. Put the summary in double quot
 
 Skip this step when the working folder is not a git repo.
 
-Run `axiom-ado:init-solution` and give it the vault's name. It adds `"vault": {"name": "<name>"}` to `.teamwork/project.json`, after showing the change. If `axiom-ado` is not installed, show the key and let the engineer add it. The engineer commits it, so every teammate's skills know which vault the repo uses.
+Run `axiom-repos:init-solution` and give it the vault's name. It adds `"vault": {"name": "<name>"}` to `.teamwork/project.json`, after showing the change. If `axiom-repos` is not installed, show the key and let the engineer add it. The engineer commits it, so every teammate's skills know which vault the repo uses.
 
 ### 6. Link this workstation (once per person, per clone)
 

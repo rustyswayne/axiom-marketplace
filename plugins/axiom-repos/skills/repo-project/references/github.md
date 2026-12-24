@@ -1,10 +1,10 @@
 # GitHub Operations
 
-The `ado-project` skill loads this page after its provider check returns `github`. All operations use the `gh` CLI. No MCP server is needed.
+The `repo-project` skill loads this page after its provider check returns `github`. All operations use the `gh` CLI. No MCP server is needed.
 
 ## Connection Details
 
-Read `github.owner` and `github.repo` from the settings file that the provider check named. If either is missing, offer `axiom-ado:init-solution` and stop. Replace `OWNER` and `REPO` below with those values, or with the repository the user names. `LOGIN` is a GitHub login: `@me` for the user, or another person's `githubLogin` from `team.json`.
+Read `github.owner` and `github.repo` from the settings file that the provider check named. If either is missing, offer `axiom-repos:init-solution` and stop. Replace `OWNER` and `REPO` below with those values, or with the repository the user names. `LOGIN` is a GitHub login: `@me` for the user, or another person's `githubLogin` from `team.json`.
 
 ## Issues
 
@@ -36,7 +36,7 @@ Adding a comment needs **Issues: write** on a fine-grained token.
 | One PR, its files, and linked issues | `gh pr view NUMBER --repo github.com/OWNER/REPO --json number,title,state,url,body,files,closingIssuesReferences,reviewDecision,comments` |
 | A PR's checks | `gh pr checks NUMBER --repo github.com/OWNER/REPO` |
 
-To create, edit, or merge a PR, use `axiom-ado:pull-requests`. To review or comment on one, use `axiom-ado:pr-reviews`.
+To create, edit, or merge a PR, use `axiom-repos:pull-requests`. To review or comment on one, use `axiom-repos:pr-reviews`.
 
 ## Workflow Runs
 
@@ -49,7 +49,7 @@ To create, edit, or merge a PR, use `axiom-ado:pull-requests`. To review or comm
 
 ## Not Available on GitHub
 
-Boards, board columns, backlogs, iterations and sprints, saved queries, and WIQL have no GitHub version in this plugin yet. Say that they are not available, and do not put an issue list in their place without saying what it is. To create an issue from a template, use `axiom-ado:story-author`.
+Boards, board columns, backlogs, iterations and sprints, saved queries, and WIQL have no GitHub version in this plugin yet. Say that they are not available, and do not put an issue list in their place without saying what it is. To create an issue from a template, use `axiom-repos:story-author`.
 
 ## Writes and Errors
 
