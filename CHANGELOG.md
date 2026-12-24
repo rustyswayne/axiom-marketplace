@@ -6,7 +6,7 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ### 2.1.0 — 2026-12-24
 
-- `git-branching` makes no branch for a design vault's change until the change has its story or issue, or a person has said that it needs none. `pull-requests` accepts that answer.
+- `git-branching` makes no branch for a design vault's change until the change has its story or issue, or a person has said that it needs none. For a change that needs none, `pull-requests` finds it by its branch name, drafts its close, and skips the work-item fields, the link, and the issue checks through the merge. `pr-reviews` then reads the change's own acceptance.
 - `init-solution`, when it only links a vault, says that the other skills stop until the repo has a provider, and offers to set one. **A repo set up with only a vault link needs `/axiom-repos:init-solution` once.**
 
 ### 2.0.0 — 2026-12-24

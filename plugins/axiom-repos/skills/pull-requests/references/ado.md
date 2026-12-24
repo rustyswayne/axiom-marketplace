@@ -1,6 +1,6 @@
 # Pull Requests on Azure DevOps
 
-The lifecycle steps and shared rules are in the skill's `SKILL.md`. The sections below carry out its steps on Azure DevOps.
+The lifecycle steps and shared rules are in the skill's `SKILL.md`. The sections below carry out its steps on Azure DevOps. For **A change with no issue** (step 2 of the skill), leave out each part marked "with a story".
 
 ## Prerequisites
 
@@ -15,13 +15,13 @@ Call `repo_pull_request_write` with `action: "create"` and:
 - `repositoryId`: `{repoGuid}` from `project.json`
 - `sourceRefName`: `refs/heads/{branch-name}`
 - `targetRefName`: `refs/heads/main`, unless the user names another branch
-- `title`: `[#{story-id}] {descriptive title}`
-- `description`: as step 3 of the skill says, with the work item written as `Resolves #{story-id}`. When the PR completes, ADO moves the story to `Resolved`; a person moves it to `Closed`. The limit is 4,000 characters. For a change, when the Delta would pass 4,000 characters, leave it out and post it as the PR's first comment thread
-- `workItems`: the story ID, as a space-separated string if more than one
+- `title`: `[#{story-id}] {descriptive title}` with a story, and `{descriptive title}` without one
+- `description`: as step 3 of the skill says, and with a story, the work item written as `Resolves #{story-id}`: when the PR completes, ADO moves the story to `Resolved`, and a person moves it to `Closed`. The limit is 4,000 characters. For a change, when the Delta would pass 4,000 characters, leave it out and post it as the PR's first comment thread
+- `workItems`, with a story: the story ID, as a space-separated string if more than one
 - `isDraft`: `true` for work in progress, with `[WIP]` at the start of the title
-- **Work-item transition on.** Only `az repos pr create` turns it on at create: pass `--transition-work-items true`, and check that `completionOptions.transitionWorkItems` is `true` in its output. The MCP `create` action has no such field, and a separate update may not keep completion options without autocomplete, so on the MCP path the PR starts with it off. Either way, setting autocomplete rewrites the completion options: the merge step below sets `transitionWorkItems: true` again, and a person completing in the web page keeps "Complete associated work items" ticked. Say so to the user when the PR opens
+- **Work-item transition on, with a story.** Only `az repos pr create` turns it on at create: pass `--transition-work-items true`, and check that `completionOptions.transitionWorkItems` is `true` in its output. The MCP `create` action has no such field, and a separate update may not keep completion options without autocomplete, so on the MCP path the PR starts with it off. Either way, setting autocomplete rewrites the completion options: the merge step below sets `transitionWorkItems: true` again, and a person completing in the web page keeps "Complete associated work items" ticked. Say so to the user when the PR opens
 
-## Link Work Item (Step 4)
+## Link Work Item (Step 4, with a story)
 
 - Pass `workItems` at create time. ADO creates the link itself
 - **Verify the link:** call `repo_pull_request` `get` with `includeWorkItemRefs: true` and check that the work item is listed. A PR made through `az repos pr create` silently ignores `--work-items`, so check there too
@@ -35,7 +35,7 @@ Call `repo_pull_request_write` with `action: "create"` and:
 
 ## Merge (Step 6)
 
-Call `repo_pull_request_write` with `action: "update"`, `autoComplete: true`, `mergeStrategy: "NoFastForward"`, `deleteSourceBranch: true`, and `transitionWorkItems: true`. The PR completes as soon as its branch policies pass. Do not close the story: the `Resolves` line moves it to `Resolved`, and a person closes it.
+Call `repo_pull_request_write` with `action: "update"`, `autoComplete: true`, `mergeStrategy: "NoFastForward"`, `deleteSourceBranch: true`, and, with a story, `transitionWorkItems: true`. The PR completes as soon as its branch policies pass. With a story, do not close the story: the `Resolves` line moves it to `Resolved`, and a person closes it.
 
 ## Vote Values
 

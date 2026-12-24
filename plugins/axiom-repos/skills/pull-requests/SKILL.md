@@ -71,6 +71,16 @@ When `.teamwork/project.json` has a `vault` entry, look in that design vault for
 
 The draft is kept current through review. After the merge, `axiom-design:vault-close` applies it.
 
+#### A change with no issue
+
+This applies only when the change that this PR builds has a "No issue" line that names the person who said so. Do not ask for a number, and do not create an issue. Everything else in the lifecycle stays as it is, including the reviewers, the checks, and the approval of the merge.
+
+- **Create (step 3):** the title is `{descriptive title}`, with no `[#{story-id}]`. The description has no `Resolves` line, and says that the change has no issue, and who decided it. Send no work-item fields, and leave out what the reference says to tell the user about the story or issue
+- **Link (step 4):** skip all of it, the check of the link too
+- **Merge (step 6):** skip the work-item transition, and the check that the issue closed
+
+If the repo's own rules refuse a PR with no work item, tell the user what the rule said, and stop. Do not make up a number.
+
 ### 3. Create Pull Request
 
 Create it as the provider reference describes, with:
@@ -83,9 +93,9 @@ Create it as the provider reference describes, with:
 
 ### 4. Link Work Item (Required)
 
-Every PR must be linked to its parent user story. The `#{story-id}` mention in the description is not enough.
+Skip this step for **A change with no issue** (step 2). Every other PR must be linked to its parent user story. The `#{story-id}` mention in the description is not enough.
 
-- Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, stop and ask the user before creating the PR. The one exception is a change whose TL;DR has a "No issue" line: a person already said that it needs none. Then leave `[#{story-id}]` and `Resolves` out, and say in the description that the change has no issue
+- Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, stop and ask the user before creating the PR
 - Link the work item and verify the link as the provider reference describes
 
 ### 5. Assign Reviewers
@@ -109,8 +119,8 @@ For a change, once the PR has completed, hand over to `axiom-design:vault-close`
 
 Defaults, which apply to every repo:
 
-- Title format: `[#{story-id}] {descriptive title}`
-- The description includes `Resolves #{story-id}`, a summary of changes, and testing notes
+- Title format: `[#{story-id}] {descriptive title}`, or only the title for a change with no issue
+- The description includes `Resolves #{story-id}`, unless the change has no issue, with a summary of changes and testing notes
 - At least one independent reviewer (not the author) assigned before merge, except an approved solo merge on GitHub
 - No-squash merge commit for feature branches, so each fix keeps its own commit
 - Draft PRs for work in progress
