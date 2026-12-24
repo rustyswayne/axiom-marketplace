@@ -300,7 +300,8 @@ class Vault:
         name = " ".join(as_list(change.fm.get("repo"))).strip()
         if len(self.projects) == 1 and (not name or not self.projects[0].listed):
             return self.projects[0]
-        owners = [p for p in self.projects if name in p.repos]
+        address = repo_address(self.repos.get(name, ""))
+        owners = [p for p in self.projects if name in p.repos or (address and address in map(repo_address, p.repos.values()))]
         return owners[0] if len(owners) == 1 else None  # two owners is a settings error: neither one's opt-in counts
 
     @cached_property
@@ -345,14 +346,18 @@ def repo_address(url: str) -> str:
         return ""
     host, path = m.group(1).removeprefix("www."), PULL_REQUEST_PATH.sub("", m.group(2)).strip("/").removesuffix(".git")
     parts = path.split("/")
+    if host == "github.com":
+        return "/".join([host, *parts[:2]]) if len(parts) > 1 else ""
     if host in {"ssh.dev.azure.com", "vs-ssh.visualstudio.com"}:
-        return "/".join(["dev.azure.com", *parts[1:]])  # v3/{org}/{project}/{repo}
+        return "/".join(["dev.azure.com", *parts[1:4]]) if len(parts) > 3 else ""  # v3/{org}/{project}/{repo}
     if host.endswith(".visualstudio.com"):
         parts = [host.split(".")[0], *(p for p in parts if p != "defaultcollection")]
         host = "dev.azure.com"
-    if host == "dev.azure.com" and "_git" in parts:
-        at = parts.index("_git")
-        repo = parts[at + 1:]
+    if host == "dev.azure.com":
+        at = parts.index("_git") if "_git" in parts else 0
+        repo = parts[at + 1:at + 2]
+        if not at or not repo:
+            return ""
         parts = parts[:at] + (repo if at > 1 else repo * 2)  # with no project in the address, it has the repo's name
     return "/".join([host, *parts])
 
@@ -387,7 +392,9 @@ def read_project(entry: object, place: int) -> Project:
         elif label in found.repos:
             found.faults.append(f"project '{name}' lists the repo '{label}' twice")
         else:
-            found.repos[label] = str(repo.get("url") or "")
+            url = found.repos[label] = str(repo.get("url") or "").strip()
+            if not repo_address(url):  # lint could not tell whether a pull request is in it
+                found.faults.append(f"repo '{label}' has " + (f"'{url}', which is not the address of a repo" if url else "no address; add its 'url'"))
     return found
 
 
@@ -1505,7 +1512,9 @@ def lint_repo(n: Note, v: Vault, f: Findings) -> None:
             f.add("close-repo", n, f"{n.rel}: names no repo; set 'repo' to the one it merged in ({known})")
         elif len(v.repos) > 1 and n.status not in CLOSED:
             f.add("change-repo", n, f"{n.rel}: names no repo, and this vault has {len(v.repos)}; set 'repo' to one of {known}")
-        return
+        if len(v.repos) != 1:
+            return
+        repo = known  # the only one it can be, so its pull request is still checked
     if repo not in v.repos:
         f.add("change-repo-unknown", n, f"{n.rel}: repo '{repo}' is not in {VAULT_JSON}, which lists {known or 'no repo'}")
         return
@@ -1532,6 +1541,7 @@ def lint_projects(v: Vault, config: dict, f: Findings) -> None:
         f.add("project-settings", None, f"{VAULT_JSON}: 'projects' names no project; list at least one, or remove it")
     seen_projects: set[str] = set()
     owner: dict[str, str] = {}
+    label: dict[str, str] = {}  # address -> the first name it was listed under
     for p in v.projects:
         faults = list(p.faults)
         if p.name and p.name in seen_projects:
@@ -1541,6 +1551,9 @@ def lint_projects(v: Vault, config: dict, f: Findings) -> None:
             if repo in owner:
                 faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
             owner.setdefault(repo, p.name)
+            address = repo_address(p.repos[repo])
+            if address and label.setdefault(address, repo) != repo:
+                faults.append(f"'{repo}' and '{label[address]}' are the same repo, {address}; list it once, in one project")
         for fault in faults:
             f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
         if not p.charter:
