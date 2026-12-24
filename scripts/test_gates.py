@@ -33,7 +33,7 @@ CHANGELOG = """# Changelog
 
 - fix
 
-## axiom-ado
+## axiom-repos
 
 ### 1.0.0
 
@@ -53,9 +53,9 @@ class PluginVersions(unittest.TestCase):
 
     def test_changelog_has(self):
         self.assertTrue(versions.changelog_has(CHANGELOG, "axiom-design", "1.0.2"))
-        self.assertTrue(versions.changelog_has(CHANGELOG, "axiom-ado", "1.0.0"))
+        self.assertTrue(versions.changelog_has(CHANGELOG, "axiom-repos", "1.0.0"))
         # The entry must sit under the plugin's own heading, and match the whole version.
-        self.assertFalse(versions.changelog_has(CHANGELOG, "axiom-ado", "1.0.2"))
+        self.assertFalse(versions.changelog_has(CHANGELOG, "axiom-repos", "1.0.2"))
         self.assertFalse(versions.changelog_has(CHANGELOG, "axiom-design", "1.0"))
         self.assertFalse(versions.changelog_has(CHANGELOG, "axiom-design", "1.0.20"))
 
@@ -77,12 +77,12 @@ class PluginVersions(unittest.TestCase):
         self.assertEqual(out, [])
 
     def test_bump_without_changelog_fails(self):
-        out = versions.problems({"axiom-ado"}, {"axiom-ado": "0.9.0"}, {"axiom-ado": "1.0.1"}, CHANGELOG)
+        out = versions.problems({"axiom-repos"}, {"axiom-repos": "0.9.0"}, {"axiom-repos": "1.0.1"}, CHANGELOG)
         self.assertEqual(len(out), 1)
         self.assertIn("CHANGELOG.md", out[0])
 
     def test_new_plugin_needs_version_and_changelog(self):
-        self.assertEqual(versions.problems({"axiom-ado"}, {}, {"axiom-ado": "1.0.0"}, CHANGELOG), [])
+        self.assertEqual(versions.problems({"axiom-repos"}, {}, {"axiom-repos": "1.0.0"}, CHANGELOG), [])
         self.assertIn("missing", versions.problems({"x"}, {}, {"x": None}, CHANGELOG)[0])
         self.assertIn("CHANGELOG.md", versions.problems({"x"}, {}, {"x": "1.0.0"}, CHANGELOG)[0])
 
@@ -146,9 +146,9 @@ class CrossRefs(unittest.TestCase):
         self.assertEqual(self.check(text), [])
 
     def test_same_name_in_two_plugins_names_both(self):
-        skills = {"review": {"axiom-ado", "axiom-engineering"}}
+        skills = {"review": {"axiom-repos", "axiom-engineering"}}
         out = refs.cross_ref_problems("use `review`", skills, None)
-        self.assertIn("'axiom-ado:review' or 'axiom-engineering:review'", out[0][1])
+        self.assertIn("'axiom-engineering:review' or 'axiom-repos:review'", out[0][1])
 
     def test_repo_skill_path(self):
         self.assertEqual(self.check("see `.claude/skills/x/SKILL.md`"), [1])

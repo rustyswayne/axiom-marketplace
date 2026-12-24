@@ -1,6 +1,6 @@
 # Azure DevOps Operations
 
-The `ado-project` skill loads this page after its provider check returns `ado`. The settings files, person-resolution rules, and project and repository rules are in that skill's `SKILL.md`.
+The `repo-project` skill loads this page after its provider check returns `ado`. The settings files, person-resolution rules, and project and repository rules are in that skill's `SKILL.md`.
 
 ## Connection Details
 
@@ -36,8 +36,8 @@ Substitute `{project}`, `{team}`, and `{repoGuid}` with resolved values from `pr
 | 5 | Backlog work items | `wit_backlog` `list_work_items` | `project`, `team`, `backlogId` |
 | 6 | Current iteration items | `wit_work_item` `list_for_iteration` | `project`, `team`, `iterationId` |
 | 7 | List team iterations | `work` `list_team_iterations` | `project`, `team`, `timeframe: "current"` |
-| 8 | Create work item | `wit_work_item_write` `create` | Not for prose fields: use `axiom-ado:story-author`. Always set `System.AreaPath` to the resolved Area Path |
-| 9 | Update work item | `wit_work_item_write` `update` | Non-prose fields only (for example `System.State`). Prose goes through `axiom-ado:story-author` |
+| 8 | Create work item | `wit_work_item_write` `create` | Not for prose fields: use `axiom-repos:story-author`. Always set `System.AreaPath` to the resolved Area Path |
+| 9 | Update work item | `wit_work_item_write` `update` | Non-prose fields only (for example `System.State`). Prose goes through `axiom-repos:story-author` |
 | 10 | Work item comments | `wit_work_item` `list_comments` | `project`, `workItemId` |
 | 11 | Add comment | `wit_work_item_comment_write` `add` | `project`, `workItemId`, `text` |
 | 12 | Saved query results | `wit_query` `get_results` | `project`, `id` |
@@ -85,11 +85,11 @@ Substitute `{project}`, `{team}`, and `{repoGuid}` with resolved values from `pr
 
 ### "review PR #N"
 
-Use `axiom-ado:pr-reviews`.
+Use `axiom-repos:pr-reviews`.
 
 ### "push and create PR" / "create a PR"
 
-Use `axiom-ado:pull-requests`.
+Use `axiom-repos:pull-requests`.
 
 ### "what's in the current sprint"
 

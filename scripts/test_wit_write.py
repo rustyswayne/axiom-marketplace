@@ -19,7 +19,7 @@ from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(
-    0, str(REPO_ROOT / "plugins" / "axiom-ado" / "skills" / "story-author" / "scripts")
+    0, str(REPO_ROOT / "plugins" / "axiom-repos" / "skills" / "story-author" / "scripts")
 )
 
 import wit_write  # noqa: E402
@@ -90,7 +90,7 @@ class Create(unittest.TestCase):
         )
 
     def test_an_epic_from_its_template_is_the_parent_of_each_change_story(self):
-        template = (REPO_ROOT / "plugins" / "axiom-ado" / "skills" / "story-author" / "templates" / "epic.md").read_text(encoding="utf-8")
+        template = (REPO_ROOT / "plugins" / "axiom-repos" / "skills" / "story-author" / "templates" / "epic.md").read_text(encoding="utf-8")
         self.assertIn('work_item_type: "Epic"', template)
         self.assertIn("requires_acceptance_criteria: false", template)
         self.assertNotIn("acceptance_criteria_template", template)

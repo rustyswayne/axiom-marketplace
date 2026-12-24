@@ -1,9 +1,9 @@
 ---
-name: ado-project
-description: "Query a GitHub or Azure DevOps (ADO) project: issues, work items, pull requests, and pipeline or workflow runs, plus ADO boards and iterations. Use when: querying issues or board items, listing PRs, checking iteration or build status, managing work items, or asking about project state. Activates for ADO, GitHub issues, board, work items, sprint, iteration, backlog, workflow runs, PR review requests."
+name: repo-project
+description: "Query a GitHub or Azure DevOps (ADO) project: issues, work items, pull requests, and pipeline or workflow runs, plus ADO boards and iterations. Use when: querying issues or board items, listing PRs, checking iteration or build status, managing work items, or asking about project state. Activates for repo project, ADO, GitHub issues, board, work items, sprint, iteration, backlog, workflow runs, PR review requests."
 ---
 
-# ADO Project Skill
+# Repo Project Skill
 
 Query **issues** or **work items**, **pull requests**, and **pipeline** or **workflow runs** for any repo that has a `.teamwork/project.json`. **Boards** and **iterations** are ADO only.
 
@@ -83,7 +83,7 @@ The file supports multiple ADO projects, each with multiple repositories and boa
 }
 ```
 
-`tenant` is optional: the org's Microsoft Entra tenant ID. `axiom-ado:story-author` passes it to `az` so the token is for the org, even when `az`'s default tenant is another one.
+`tenant` is optional: the org's Microsoft Entra tenant ID. `axiom-repos:story-author` passes it to `az` so the token is for the org, even when `az`'s default tenant is another one.
 
 **Resolution rules:**
 
@@ -95,7 +95,7 @@ The file supports multiple ADO projects, each with multiple repositories and boa
 
 ### `.teamwork/team.json`
 
-Team roster with members' identities. When the user refers to a person by first name, short name, display name, or email, load their full identity from this file before making API calls. If the file does not exist, offer `axiom-ado:init-solution`.
+Team roster with members' identities. When the user refers to a person by first name, short name, display name, or email, load their full identity from this file before making API calls. If the file does not exist, offer `axiom-repos:init-solution`.
 
 ```json
 {
@@ -124,7 +124,7 @@ When no match is found, surface the available `shortName` values so the user can
 
 > **Security**: `team.json` holds names and email addresses. It lives only in a solution repo, never in the marketplace.
 >
-> **Note**: `axiom-ado:story-author` reads this file to resolve an `assigned_to` short name or display name to an email before setting `System.AssignedTo`. Read it yourself only for interactive lookups, such as choosing a PR reviewer.
+> **Note**: `axiom-repos:story-author` reads this file to resolve an `assigned_to` short name or display name to an email before setting `System.AssignedTo`. Read it yourself only for interactive lookups, such as choosing a PR reviewer.
 
 ## When the user specifies a non-default project or repository
 

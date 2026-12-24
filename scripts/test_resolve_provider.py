@@ -14,7 +14,7 @@ import unittest
 
 
 RESOLVER = (
-    Path(__file__).resolve().parents[1] / "plugins/axiom-ado/scripts/resolve_provider.py"
+    Path(__file__).resolve().parents[1] / "plugins/axiom-repos/scripts/resolve_provider.py"
 )
 
 
@@ -68,7 +68,7 @@ class ProviderDiscovery(unittest.TestCase):
         self.write_settings(self.root, {"organization": "fixture"})
         for settings, guidance in (
             ({"provider": None, "organization": "fixture"}, "Invalid provider"),
-            ({"vault": {"name": "fixture"}}, "axiom-ado:init-solution"),
+            ({"vault": {"name": "fixture"}}, "axiom-repos:init-solution"),
         ):
             with self.subTest(settings=settings):
                 self.write_settings(self.nested.parent, settings)

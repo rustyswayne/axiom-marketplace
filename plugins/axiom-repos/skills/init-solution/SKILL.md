@@ -1,6 +1,6 @@
 ---
 name: init-solution
-description: "Set up a GitHub or Azure DevOps solution repo's .teamwork folder for the axiom-ado skills. Activates for init solution, set up teamwork, missing project.json, or scaffold .teamwork."
+description: "Set up a GitHub or Azure DevOps solution repo's .teamwork folder for the axiom-repos skills. Activates for init solution, set up teamwork, missing project.json, or scaffold .teamwork."
 ---
 
 # Init Solution

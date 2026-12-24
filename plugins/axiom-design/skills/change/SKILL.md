@@ -56,7 +56,7 @@ uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema
 3. **A task that edits the same file as another needs it.** Compare the Files lists of the tasks. Give no need where there is none: two tasks that share no file and no result can be built at the same time, and say so.
 4. A task is one commit. It names its files and the test that proves it.
 5. **Write the table.** Put what `vault.py "<vault>" tasks <change> --table` prints in the change's Tasks section, and add the reason after a need. Write it again when a task is added or a need changes; lint warns when it differs from the task notes.
-6. When the person agrees and sets `ready`, write `tasks_planned` and `tasks_total` on the change, and offer the story through `axiom-ado:story-author`. Put its ID, or in a GitHub repo its issue number, in `ado`; a change has one story. When its epic was published, the story's parent is the epic's Epic. In a GitHub repo the story is an issue. When the work already has one, ask for its number and create none.
+6. When the person agrees and sets `ready`, write `tasks_planned` and `tasks_total` on the change, and offer the story through `axiom-repos:story-author`. Put its ID, or in a GitHub repo its issue number, in `ado`; a change has one story. When its epic was published, the story's parent is the epic's Epic. In a GitHub repo the story is an issue. When the work already has one, ask for its number and create none.
 
 ## 5. Epics
 
@@ -80,12 +80,12 @@ An epic is one goal, and optional. It groups the changes toward that goal, under
 
    `vault.py work <epic>` prints the status its changes give when the two differ, and lint warns.
 3. **A second epic on one design.** Before writing it, ask: "Is this a second design?" Name the design's epic that already exists, and its goal. One goal is one epic, and a second goal is often a second design. Write nothing until the person answers; the request to add the epic is not the answer. Do not refuse: when the person says it belongs here, write it.
-4. **Publishing it.** When the person asks, publish the epic through `axiom-ado:story-author` with its `epic` template, and put the Epic's ID in the epic's `ado`. Each change's story is its child: a story written after that gets the Epic as its parent, and a story that already exists is linked to it.
+4. **Publishing it.** When the person asks, publish the epic through `axiom-repos:story-author` with its `epic` template, and put the Epic's ID in the epic's `ado`. Each change's story is its child: a story written after that gets the Epic as its parent, and a story that already exists is linked to it.
 5. The epic note embeds `epic.base`, a board of its changes. The design hub embeds `design-work.base`, its changes grouped by epic. Nobody keeps either table by hand.
 
 ## 6. Build
 
-When the branch is made (`axiom-ado:git-branching`), set the change `in-progress`. Before the first task, read the TL;DR lines for its decisions back to the owner and ask them to confirm. Then:
+When the branch is made (`axiom-repos:git-branching`), set the change `in-progress`. Before the first task, read the TL;DR lines for its decisions back to the owner and ask them to confirm. Then:
 
 **Starting from a design or an epic.** Given "start C1" or "what can start" on a design or an epic, run `vault.py "<vault>" work <design or epic>` first. It lists each change with its short name, status, task counts, and what can start. Find the change it names, then carry on below with that change.
 
@@ -108,7 +108,7 @@ When the change's status moves (to `ready`, `in-progress`, or `dropped`), write 
 
 - A review finding is a task with origin `review`, on the same branch. The change stays `in-progress`.
 - A finding that the design or a rule in the change is wrong: edit the change in place (Delta, Acceptance, tasks) and say what review found.
-- When the PR opens, the close is drafted (`axiom-ado:pull-requests` runs the draft of `axiom-design:vault-close`). After the merge the change stays `in-progress` until `axiom-design:vault-close` applies the close.
+- When the PR opens, the close is drafted (`axiom-repos:pull-requests` runs the draft of `axiom-design:vault-close`). After the merge the change stays `in-progress` until `axiom-design:vault-close` applies the close.
 
 ## 8. Check before you report
 

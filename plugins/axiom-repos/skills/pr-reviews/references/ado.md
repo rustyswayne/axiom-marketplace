@@ -8,7 +8,7 @@ The review workflow, severity prefixes, and checklists are in the skill's `SKILL
 2. Call `repo_pull_request` `get` with `includeChangedFiles: true` and `includeWorkItemRefs: true` for the metadata (title, description, author), the changed files, and the linked story
 3. Call `repo_pull_request_thread` `list` for the existing comments
 
-The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-ado:ado-project`.
+The tools are on the `azure-devops` MCP server (`mcp__azure-devops__{tool}`). The full table is in `axiom-repos:repo-project`.
 
 ## Post Comments (Step 4)
 

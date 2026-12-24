@@ -1,6 +1,6 @@
 ---
 name: vault-close
-description: "Close a change in a schema v2 design vault: draft the update to each note it names (a capability part, requirement, principle, or design part, or none) and the three answers while its pull request is open, then after the merge write each note as it reads now, set a capability part's verified date, write the release note, and set the change closed. Asks a note's owner only when the intent no longer matches the code. Use when: a change's PR is opened or reviewed and its close needs drafting, a PR merged and the change waits for its close, someone asks what is waiting to be closed, or a change with no code is ready to close by approval. Activates for close, close the change, apply the close, draft the close, three questions, release note, closes waiting, merged not closed, vault.py close. Not for writing or building a change (axiom-design:change) and not for opening the PR (axiom-ado:pull-requests)."
+description: "Close a change in a schema v2 design vault: draft the update to each note it names (a capability part, requirement, principle, or design part, or none) and the three answers while its pull request is open, then after the merge write each note as it reads now, set a capability part's verified date, write the release note, and set the change closed. Asks a note's owner only when the intent no longer matches the code. Use when: a change's PR is opened or reviewed and its close needs drafting, a PR merged and the change waits for its close, someone asks what is waiting to be closed, or a change with no code is ready to close by approval. Activates for close, close the change, apply the close, draft the close, three questions, release note, closes waiting, merged not closed, vault.py close. Not for writing or building a change (axiom-design:change) and not for opening the PR (axiom-repos:pull-requests)."
 ---
 
 # Vault close
@@ -91,5 +91,5 @@ Report the notes updated, the release note, any revision made after the merge wi
 ## Not this skill's job
 
 - Writing or building a change: `axiom-design:change`.
-- Opening the PR and writing its description: `axiom-ado:pull-requests`, which carries this draft.
+- Opening the PR and writing its description: `axiom-repos:pull-requests`, which carries this draft.
 - Writing a capability that does not exist yet: `axiom-design:capability`.

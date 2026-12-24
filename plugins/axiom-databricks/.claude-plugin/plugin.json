@@ -1,6 +1,6 @@
 {
   "name": "axiom-databricks",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Solution-specific Databricks query rules that the official databricks plugin does not cover: the profile and warehouse map, query policies, and data sensitivity",
   "author": { "name": "Axiom Team" },
   "repository": "https://github.com/rustyswayne/axiom-marketplace",

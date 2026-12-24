@@ -3,6 +3,7 @@
   "name": "axiom",
   "description": "Axiom team Claude Code skills, agents, and commands",
   "owner": { "name": "Axiom Team" },
+  "renames": { "axiom-ado": "axiom-repos" },
   "plugins": [
     {
       "name": "axiom-design",
@@ -15,8 +16,8 @@
       "description": "Code review, git workflow, and Python quality standards"
     },
     {
-      "name": "axiom-ado",
-      "source": "./plugins/axiom-ado",
+      "name": "axiom-repos",
+      "source": "./plugins/axiom-repos",
       "description": "PRs, reviews, branching, and project lookups for GitHub and Azure DevOps, work-item authoring on both, plus Azure DevOps boards, and init-solution to set up a repo's .teamwork settings"
     },
     {

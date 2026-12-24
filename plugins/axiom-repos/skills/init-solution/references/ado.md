@@ -30,7 +30,7 @@ The template sets `"provider": "ado"`. For an existing file, collect only the va
 
 1. Call `core_get_identity_ids` with the name or email. Use the identity it returns for `adoId`, `displayName`, and `email`. If it returns more than one match, ask which
 2. `shortName` defaults to the lowercase first name. Show it and let the engineer change it. It must be unique in the file
-3. `role` is asked per person, because ADO does not hold it. The `axiom-ado:pull-requests` skill prefers the role `Principal Engineer` when it recommends a reviewer
+3. `role` is asked per person, because ADO does not hold it. The `axiom-repos:pull-requests` skill prefers the role `Principal Engineer` when it recommends a reviewer
 
 Put each filled entry in `members`. Never write the template's placeholder text into the repo: every field of every entry must hold a real value.
 

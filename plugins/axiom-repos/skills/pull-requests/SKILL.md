@@ -53,7 +53,7 @@ git fetch origin {target-branch}
 - **Exit 0 and an `[OK]` line:** the version check passed. Continue.
 - **Exit 1:** the printed lines say which version bump is missing or wrong. Fix them and run the check again. Do not create the PR.
 - **Prints "no version policy defined for this solution":** the hook is still the unedited stub. Report that line and continue. A solution with no versioning has nothing to check.
-- **The file does not exist:** offer to run `axiom-ado:init-solution`, which adds only the missing files, then continue.
+- **The file does not exist:** offer to run `axiom-repos:init-solution`, which adds only the missing files, then continue.
 
 ### 1. Push Branch
 
@@ -90,7 +90,7 @@ Every PR must be linked to its parent user story. The `#{story-id}` mention in t
 
 ### 5. Assign Reviewers
 
-1. Load `.teamwork/team.json`. Take out the PR author, whom you find by matching `git config user.email` against the members' `email` (on GitHub, as the provider reference describes). The author can never be the recommended reviewer, because `axiom-ado:pr-reviews` says an author cannot approve their own PR
+1. Load `.teamwork/team.json`. Take out the PR author, whom you find by matching `git config user.email` against the members' `email` (on GitHub, as the provider reference describes). The author can never be the recommended reviewer, because `axiom-repos:pr-reviews` says an author cannot approve their own PR
 2. From the remaining members, recommend one, preferring role `Principal Engineer`. If the author is the only Principal Engineer, recommend another member and say why
 3. If no one else is on the roster, say that no independent reviewer is available, and ask the user who should review. Do not recommend the author
 4. Present the recommendation first, with the rest of the roster as alternatives

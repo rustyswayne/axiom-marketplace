@@ -2,7 +2,12 @@
 
 Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.json`). Newest entries first.
 
-## axiom-ado
+## axiom-repos
+
+### 2.0.0 — 2026-12-24
+
+- `axiom-ado` is now `axiom-repos`, and `ado-project` is now `repo-project`. Commands change from `/axiom-ado:` to `/axiom-repos:`, and the old names stop working. Solution settings, templates, and overrides stay as they are.
+- To move an install, see "Moving from axiom-ado" in `README.md`.
 
 ### 1.8.0 — 2026-12-24
 
@@ -45,11 +50,19 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-databricks
 
+### 1.0.2 — 2026-12-24
+
+- `databricks-query-policy` names `axiom-repos`, the new name of `axiom-ado`.
+
 ### 1.0.1 — 2026-12-22
 
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 2.1.2 — 2026-12-24
+
+- Skills name `axiom-repos`, the new name of `axiom-ado`.
 
 ### 2.1.1 — 2026-12-24
 
