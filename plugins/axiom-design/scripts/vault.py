@@ -339,15 +339,15 @@ PULL_REQUEST_PATH = re.compile(r"/(?:pull|pullrequest|-/merge_requests)/\d+.*$")
 def repo_address(url: str) -> str:
     """The repo that ``url`` is in, written one way for HTTPS, SSH, and a pull request; ``""`` when it is no address.
 
-    Azure DevOps has several forms of one address: ``dev.azure.com``, ``{org}.visualstudio.com``, and an SSH host for each.
+    GitHub has a second SSH host, and Azure DevOps several forms of one address: ``dev.azure.com``, ``{org}.visualstudio.com``, and an SSH host for each.
     """
     m = WEB_ADDRESS.match(unquote(url.strip()).casefold())
     if not m:
         return ""
     host, path = m.group(1).removeprefix("www."), PULL_REQUEST_PATH.sub("", m.group(2)).strip("/").removesuffix(".git")
     parts = path.split("/")
-    if host == "github.com":
-        return "/".join([host, *parts[:2]]) if len(parts) > 1 else ""
+    if host in {"github.com", "ssh.github.com"}:  # the second is SSH over port 443
+        return "/".join(["github.com", *parts[:2]]) if len(parts) > 1 else ""
     if host in {"ssh.dev.azure.com", "vs-ssh.visualstudio.com"}:
         return "/".join(["dev.azure.com", *parts[1:4]]) if len(parts) > 3 else ""  # v3/{org}/{project}/{repo}
     if host.endswith(".visualstudio.com"):
