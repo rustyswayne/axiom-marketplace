@@ -46,8 +46,14 @@ uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema
 2. **Two outcomes are two changes.** When a request holds two outcomes that could each merge alone, propose two changes, each with its own outcome, and say why. Split by outcome, not by size or reach: one change may alter many parts in many capabilities. Two outcomes that cannot merge apart are one change, with one sentence that covers both.
 3. **Name what it alters.** List each note it alters in `changes`, or none (a spelling fix, a refactor), and the notes it relies on in `depends_on`. When a capability part it needs is not written, offer `axiom-design:capability` to start a stub; do not link a note that does not exist. Run `vault.py "<vault>" impact <note>` for each: another open change on the same note is a collision to name in the TL;DR.
 4. **Check what it builds on.** For each note in `decided_by` and `depends_on` marked `reviewed: partial`, say so and ask whether to build on it as is or review it first.
-5. **Place it in its design.** Set `parent` to the design it comes from, if any, and `order` to the next number among that design's changes: `vault.py "<vault>" work <design>` lists them. A closed change keeps its number. On a change that already has tasks, `order` renames them (`T5` becomes `T3.5`): write its Tasks table again from `vault.py "<vault>" tasks <change> --table`. When the design already has changes toward the same goal, offer to group them under an epic (section 5).
-6. **Name its repo.** Read `_meta/vault.json`: the repos are in each project's `repos`, or the one in `repo` at the top when there is no `projects` list. Its name is then the last part of the address, without `.git`. With one repo in the vault, write its name in the change's `repo`. With more, write the one the person names, or ask which one, and list them. Never guess. Leave `repo` empty when the settings list none.
+5. **Place it in its design.** Set `parent` to the design it comes from, if any, and `order` to the next number among that design's changes: `vault.py "<vault>" work <design>` lists them, and `work --project <name>` lists the open changes of one project. A closed change keeps its number. On a change that already has tasks, `order` renames them (`T5` becomes `T3.5`): write its Tasks table again from `vault.py "<vault>" tasks <change> --table`. When the design already has changes toward the same goal, offer to group them under an epic (section 5).
+6. **Name its repo.** Run this from the working folder:
+
+   ```bash
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" repo
+   ```
+
+   It finds the folder's git `origin` in the vault's settings, and prints the `repo` and its project. Write that repo in the change's `repo`, unless the person names another, or the outcome belongs to another project: then ask. On exit 3 it found no match: ask which repo the change is for, and list the ones it prints. Never guess. When it prints `repo: -`, the settings list no repo, so leave `repo` empty.
 7. **Write the Delta.** One heading per note in `changes`, named after it, saying what it will say after the merge. A change that names none writes "None."
 8. Show the draft. Its TL;DR has a **What changes for you** line: what anyone loses, sees move, or must redo, in plain words, or "nothing". It has one line per decision in `decided_by`, saying in plain words what that decision changes for people, so the owner agrees to it again here and not only where it was decided. Each such loss gets its own yes. Write it as `proposed` after approval.
 
@@ -91,6 +97,8 @@ An epic is one goal, and optional. It groups the changes toward that goal, under
 
 - **Only the person can say a change needs none**, and only for the change they name. Silence, "start building", or a yes to the plan is not that answer. Add a line of its own to the change's TL;DR, beside the lines already there and in place of none: `- **No issue:** {who} said this change needs none, {date}.` `{who}` is the person's name: from the vault's stakeholders note, or `git config user.name`, or ask. Never write "the requester" or "the user". Leave `ado` empty, and go on. The next change is asked again.
 - When `axiom-repos` stops because the repo has no provider in its settings, say so and offer `axiom-repos:init-solution`. A missing setting is not a reason to go on without an issue. Neither is `axiom-repos` not being installed: ask the person for the number.
+
+**Then, its repo.** Run `vault.py "<vault>" repo <change>` from the working folder. On exit 4 the change is built in another repo: make no branch, and say which repo it names. On exit 3 this folder is not a repo of the vault: say so, and ask.
 
 When the branch is made (`axiom-repos:git-branching`), set the change `in-progress`. Before the first task, read the TL;DR lines for its decisions back to the owner and ask them to confirm. Then:
 

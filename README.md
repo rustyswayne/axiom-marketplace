@@ -217,6 +217,8 @@ A vault's path differs from one workstation to the next, so it is never committe
 
 On Windows, double each backslash (`C:\\Users\\...`). Start a new session after you change it.
 
+**Several projects in one vault.** Run `/axiom-design:vault-init` in the second project's repo, or in one that already uses the vault, and ask it to add a project. Each project keeps its own charter, repos, and settings. Everyone who shares the vault needs `axiom-design` 2.2.0 or later first. From then on, each open change names the repo it is built in.
+
 **Joining a project that has a vault.** Pull the repo, sync the team's library, and run `/axiom-design:vault-init` once. It sees the vault's name in `.teamwork/project.json`, asks where the folder is on your machine, checks it is the right vault, and writes your `.claude/settings.local.json`.
 
 **How skills find the vault.** The working folder first, if it is inside a vault. Otherwise `DESIGN_DOCS_VAULT`, which is used only when it points at a design vault. When the repo names its vault, a path to a different project's vault, or to a legacy vault, is refused, so a value left over from another project or from an earlier install cannot send notes to the wrong place. A `DESIGN_DOCS_VAULT` in `~/.claude/settings.json` works as a default for repos whose own `settings.local.json` sets none.
