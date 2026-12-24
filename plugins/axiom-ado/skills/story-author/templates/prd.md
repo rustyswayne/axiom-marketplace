@@ -1,6 +1,5 @@
 ---
 type: prd
-work_item_type: "Feature"
 title_pattern: "^(?!\\[).+"
 title_hint: "Feature or epic title; no bracketed prefix"
 required_sections:
@@ -14,6 +13,10 @@ acceptance_criteria_template: |
   - [ ] {ac_1}
   - [ ] {ac_2}
   - [ ] {ac_3}
+ado:
+  work_item_type: "Feature"
+github:
+  issue_type: "Feature"
 ---
 ## Summary
 

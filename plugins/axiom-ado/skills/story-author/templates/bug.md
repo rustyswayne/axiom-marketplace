@@ -1,11 +1,7 @@
 ---
 type: bug
-work_item_type: "Bug"
 title_pattern: "^\\[BUG\\] .+"
 title_hint: "Prefix with [BUG]; describe the defect"
-body_field: repro_steps
-description_template: |
-  {summary}
 required_sections:
   - Repro Steps
   - Expected Behavior
@@ -14,6 +10,13 @@ required_sections:
 tags:
   - bug
 requires_acceptance_criteria: false
+ado:
+  work_item_type: "Bug"
+  body_field: repro_steps
+  description_template: |
+    {summary}
+github:
+  issue_type: "Bug"
 ---
 ## Repro Steps
 

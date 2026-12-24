@@ -1,6 +1,5 @@
 ---
 type: user-story
-work_item_type: "User Story"
 title_pattern: "^(?!\\[).+"
 title_hint: "Concise, action-oriented; no bracketed prefix"
 required_sections:
@@ -11,6 +10,10 @@ acceptance_criteria_template: |
   - [ ] {ac_1}
   - [ ] {ac_2}
   - [ ] {ac_3}
+ado:
+  work_item_type: "User Story"
+github:
+  issue_type: "Task"
 ---
 ## Summary
 

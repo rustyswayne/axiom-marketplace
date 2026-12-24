@@ -31,7 +31,7 @@ Only after the check succeeds, read [references/ado.md](references/ado.md) befor
 
 ## Template Types
 
-| Type | `workItemType` | Use for |
+| Type | ADO work item type | Use for |
 |---|---|---|
 | `user-story` | User Story | Standard work; default for capture-plan |
 | `bug` | Bug | Defect reports; title must be `[BUG] ...` |
@@ -42,20 +42,24 @@ Only after the check succeeds, read [references/ado.md](references/ado.md) befor
 
 ## Templates
 
-Templates live alongside this skill in [`templates/`](templates/). Each is a markdown file with YAML frontmatter that drives the work-item shape:
+Templates live alongside this skill in [`templates/`](templates/). Each is a markdown file with one body and YAML frontmatter that drives the work-item shape. These fields apply to every provider:
 
 - `title_pattern`: regex the title must match
 - `title_hint`: human hint for composing the title
-- `work_item_type`: the type of work item to create
-- `body_field`: the spec key that holds the filled body. Omitted means `description`. The provider reference maps it to a field
-- `description_template`: markdown for the description when `body_field` is not `description`. A Bug uses it for a one or two sentence `{summary}`, so the description is not empty in lists and queries while the full body is in its own field
 - `required_sections`: `##` headings that must appear in the body
 - `tags`: default tags applied to the work item
 - `requires_acceptance_criteria`: when true, AC is mandatory. A type with no Acceptance Criteria field sets it to false and has no `acceptance_criteria_template`
 - `acceptance_criteria_template`: bullet skeleton for the AC field
 - body: markdown with `{placeholder}` markers to fill
 
-**Solution overrides:** if `.teamwork/templates/{type}.md` exists, use it in place of the bundled `templates/{type}.md`. A solution adds an override only when its work items need a different shape.
+The `ado` and `github` blocks say where the content goes on each provider. Read the block for this repository's provider; its reference says what each field means.
+
+- `ado.work_item_type`: the type of work item to create
+- `ado.body_field`: the spec key that holds the filled body. Omitted means `description`
+- `ado.description_template`: the short summary of a template whose body goes elsewhere. A bug uses it for a one or two sentence `{summary}`. Every provider writes this summary
+- `github.issue_type`: the issue type. Omitted means no type
+
+**Solution overrides:** if `.teamwork/templates/{type}.md` exists, use it in place of the bundled `templates/{type}.md`. A solution adds an override only when its work items need a different shape. An override may use the older flat format: read a top-level `work_item_type`, `body_field`, or `description_template` as if it were inside `ado`.
 
 ## Workflow
 
@@ -65,11 +69,11 @@ Choose the type that matches the work being captured.
 
 ### Step 2: Read the template
 
-Read `.teamwork/templates/{type}.md` if present, otherwise `templates/{type}.md` from this skill. Note the `title_pattern`, `required_sections`, `work_item_type`, default `tags`, `requires_acceptance_criteria`, `acceptance_criteria_template`, and every `{placeholder}` in the body.
+Read `.teamwork/templates/{type}.md` if present, otherwise `templates/{type}.md` from this skill. Note the `title_pattern`, `required_sections`, the provider's block, default `tags`, `requires_acceptance_criteria`, `acceptance_criteria_template`, and every `{placeholder}` in the body.
 
 ### Step 3: Assemble the draft
 
-Fill every `{placeholder}` in the body to produce the **body markdown** (the spec's `description`, or the `body_field` the template names). When the template has a `description_template`, fill it to produce the spec's `description`. When it has an `acceptance_criteria_template`, fill it to produce the **acceptance-criteria markdown**. Compose a title that satisfies `title_pattern` (for example `[BUG] ...` for bugs, no bracket prefix for user-story and prd).
+Fill every `{placeholder}` in the body to produce the **body markdown** When the template has an `ado.description_template`, fill it to produce the **summary**. When it has an `acceptance_criteria_template`, fill it to produce the **acceptance-criteria markdown**. Compose a title that satisfies `title_pattern` (for example `[BUG] ...` for bugs, no bracket prefix for user-story and prd).
 
 Merge tags: template `tags` plus any extra tags the user requests, de-duplicated.
 
@@ -84,7 +88,7 @@ Before showing the draft, check:
 - Title matches `title_pattern`
 - Every `required_sections` heading is present in the body
 - When `requires_acceptance_criteria` is true, the AC is non-empty. When it is false, do not send `acceptance_criteria`
-- No unfilled `{placeholder}` markers remain anywhere, including in the `description_template`
+- No unfilled `{placeholder}` markers remain anywhere, including in the summary
 
 Fix any failure before proceeding.
 
