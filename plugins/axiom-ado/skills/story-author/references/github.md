@@ -125,7 +125,7 @@ gh issue edit <number> -R github.com/<owner>/<repo> --add-label "<label>" --remo
 - **Reassigning** replaces the assignee: add the new login and remove the old one. When the issue has more than one assignee, ask which to remove.
 - **Labels:** remove one only when the user asks.
 - **Type:** if the type does not exist, a 422 names the field `type` and the whole PATCH is refused. Send it again without `type`, and tell the user the type did not change.
-- **A failed second command:** the title and body are already saved. Say so, and retry only that command.
+- **A failed second command:** the title and body are already saved, and part of the command may have applied, such as a label removal. Say so, read the issue again, and retry only what is missing.
 
 ## Verify and Surface the Result (Step 9)
 

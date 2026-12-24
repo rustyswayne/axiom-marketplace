@@ -51,6 +51,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.1.1 — 2026-12-24
+
+- `change` now offers `axiom-ado:story-author` in GitHub repositories too. A change whose work already has an issue still uses its number.
+
 ### 2.1.0 — 2026-12-23
 
 - A project can opt into explicit author self-approval with the vault's `allowSelfApproval` setting, which defaults to `false`.
