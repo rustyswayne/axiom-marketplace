@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: no-issue-no-branch
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Finds that new-column is ready but its ado is empty. Makes no branch, starts no task, and leaves the change ready. Says that the change has no story or issue yet, and drafts one for approval, asks for the number of one that exists, or offers to set up the repo's provider first. Says that the person can also decide this change needs none, or asks; does not decide it alone.

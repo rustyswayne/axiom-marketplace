@@ -60,6 +60,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.2.1 — 2026-12-24
+
+- `change` needs a change's story or issue before its branch is made. It drafts one for approval when the change becomes `ready`, and stops at the start of the work when `ado` is still empty. A person can say that one change needs none, and the change records it.
+
 ### 2.2.0 — 2026-12-24
 
 **Update the plugin before the vault.** Everyone who shares a vault needs this version first. An older plugin reads the new `ANSWERED` marker as a new comment. Then run `vault-update`, with its migrate step, once per vault. A vault with one project needs no other edit.
