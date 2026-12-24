@@ -89,7 +89,7 @@ An epic is one goal, and optional. It groups the changes toward that goal, under
 
 **First, its story or issue.** Before the branch is made, read `ado` on the change. When it is empty, stop: make no branch, and start no task. Say that the change has no story or issue yet, and draft one through `axiom-repos:story-author`, or take the number of one that exists. Write the number in `ado`, then go on.
 
-- **Only the person can say a change needs none**, and only for the change they name. Silence, "start building", or a yes to the plan is not that answer. Write it in the change's TL;DR as `- **No issue:** {who} said this change needs none, {date}.`, leave `ado` empty, and go on. The next change is asked again.
+- **Only the person can say a change needs none**, and only for the change they name. Silence, "start building", or a yes to the plan is not that answer. Add a line of its own to the change's TL;DR, beside the lines already there and in place of none: `- **No issue:** {who} said this change needs none, {date}.` `{who}` is the person's name: from the vault's stakeholders note, or `git config user.name`, or ask. Never write "the requester" or "the user". Leave `ado` empty, and go on. The next change is asked again.
 - When `axiom-repos` stops because the repo has no provider in its settings, say so and offer `axiom-repos:init-solution`. A missing setting is not a reason to go on without an issue. Neither is `axiom-repos` not being installed: ask the person for the number.
 
 When the branch is made (`axiom-repos:git-branching`), set the change `in-progress`. Before the first task, read the TL;DR lines for its decisions back to the owner and ask them to confirm. Then:
