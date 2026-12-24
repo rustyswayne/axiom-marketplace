@@ -4,6 +4,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-repos
 
+### 2.2.0 — 2026-12-24
+
+- `git-branching` and `pull-requests` stop when a design vault's change is built in another repo, and name the right one. They ask the vault's own copy of `vault.py`, so run `axiom-design:vault-update` on the vault after the plugins are updated. A vault with one project works as before.
+
 ### 2.1.0 — 2026-12-24
 
 - `git-branching` makes no branch for a design vault's change until the change has its story or issue, or a person has said that it needs none. For a change that needs none, `pull-requests` finds it by its branch name, drafts its close, and skips the work-item fields, the link, and the issue checks through the merge. `pr-reviews` then reads the change's own acceptance.
@@ -64,6 +68,13 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 2.3.0 — 2026-12-24
+
+- **Add a project to a vault.** `vault-init` offers it when it finds a vault, and asks the charter questions for that project only. Underneath, `vault.py add-project` and `add-repo` write the project list in `_meta/vault.json` and change no note. They refuse while an open change names no repo.
+- `vault.py repo` says which repo and project the working folder is, from its git `origin`, and stops when a change is built in another repo. `change` uses it to fill in a change's `repo`.
+- `work`, `tasks`, and `close --pending` show the repo of each change in a vault with more than one repo. `work` and `index` take `--project` to show one project.
+- The vault schema stays at 2.14.0, and no note has to change. Run `axiom-design:vault-update` to bring the new `vault.py` into a vault.
 
 ### 2.2.1 — 2026-12-24
 
