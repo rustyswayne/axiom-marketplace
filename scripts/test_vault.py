@@ -2282,6 +2282,71 @@ class WorkingRepo(ProjectVault):
         self.assertIn("repo: portal-web\n", ask().stdout)
 
 
+class OneProject(ProjectVault):
+    """The repo in ``work``, ``tasks``, and ``close --pending``, and one project with ``--project``."""
+
+    def setUp(self):
+        super().setUp()
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL])
+        made = "schema: \"2.14.0\"\nsummary: S.\ncreated: 2026-12-10"
+        link = lambda name: f'"[[{name}]]"' if name else ""  # noqa: E731
+        note(self.root, "50-designs/screens/screens.md", f"type: design\nstatus: accepted\nprojects: [portal]\n{made}")
+        note(self.root, "50-designs/screens/screens.one.md", f'type: part\nstatus: accepted\nparent: "[[screens]]"\n{made}')
+        note(self.root, "50-designs/shared/shared.md", f"type: design\nstatus: accepted\n{made}")
+        for name, epic, repo, order, status in (
+            ("new-column", "api-epic", "reports-api", 1, "in-progress"), ("new-page", "web-epic", "portal-web", 2, "ready"),
+            ("loose-page", "", "portal-web", 3, "proposed"), ("no-repo", "", "", 4, "proposed"), ("old-page", "web-epic", "portal-web", 5, "closed"),
+        ):
+            note(self.root, f"55-changes/{name}/{name}.md",
+                 f'type: change\nstatus: {status}\nparent: "[[shared]]"\nepic: {link(epic)}\norder: {order}\nrepo: {repo}\n{made}')
+        for epic in ("api-epic", "web-epic"):
+            note(self.root, f"55-changes/{epic}/{epic}.md", f'type: epic\nstatus: in-progress\nparent: "[[shared]]"\n{made}')
+        for change in ("new-column", "new-page"):
+            note(self.root, f"55-changes/{change}/tasks/{change}.t1-step.md", f'type: task\nstatus: todo\norder: 1\norigin: plan\nparent: "[[{change}]]"\n{made}')
+
+    def names(self, *argv: str) -> set[str]:
+        return {line.split(" | ")[0] for line in run(self.root, "index", *argv)[1].splitlines()}
+
+    def test_the_repo_is_shown_when_there_is_more_than_one(self):
+        self.assertIn("  C1 new-column | in-progress | repo reports-api | 0 of 1 done", run(self.root, "work", "shared")[1])
+        self.assertIn("  C4 no-repo | proposed | repo - | ", run(self.root, "work", "shared")[1])
+        self.assertTrue(run(self.root, "tasks", "new-column")[1].splitlines()[0].endswith(" Repo reports-api."))
+        self.assertIn("new-page | ready | repo portal-web | pr -", run(self.root, "close", "--pending")[1])
+
+    def test_with_one_repo_nothing_new_is_printed(self):
+        for settings in ({"projects": [self.REPORTS]}, {"repo": "https://github.com/example/reports-api"}):
+            self.settings(**settings)
+            for argv in (("work", "shared"), ("tasks", "new-column"), ("close", "--pending")):
+                with self.subTest(argv=argv):
+                    self.assertNotIn("repo ", run(self.root, *argv)[1].casefold().replace("no-repo", ""))
+
+    def test_work_shows_one_project(self):
+        for argv in (("work", "shared", "--project", "portal"), ("work", "--project", "portal")):
+            with self.subTest(argv=argv):
+                code, out, _ = run(self.root, *argv)
+                self.assertEqual(code, 0)
+                for name in ("new-column", "api-epic"):
+                    self.assertNotIn(name, out)
+                for name in ("C2 new-page", "Epic web-epic", "No epic", "C3 loose-page", "C4 no-repo"):  # one with no repo may be its own
+                    self.assertIn(name, out)
+        self.assertTrue(out.startswith("portal: project. 3 open change(s) in 1 epic(s), 2 in none."), out)
+        self.assertNotIn("old-page", out)
+        self.assertIn("0 change(s) of portal", run(self.root, "work", "api-epic", "--project", "portal")[1])
+
+    def test_index_keeps_what_covers_every_project(self):
+        found = self.names("--project", "reports", "--tasks")
+        self.assertLessEqual({"new-column", "new-column.t1-step", "api-epic", "shared", "reports-charter", "no-repo"}, found)
+        self.assertFalse({"new-page", "new-page.t1-step", "web-epic", "screens", "screens.one", "portal-charter"} & found, found)
+        self.assertLessEqual({"screens", "screens.one", "shared", "portal-charter"}, self.names("--project", "portal"))
+
+    def test_an_unknown_project_or_no_note_at_all_is_refused(self):
+        for argv in (("work", "--project", "nobody"), ("index", "--project", "nobody")):
+            code, _, err = run(self.root, *argv)
+            self.assertEqual((code, err.strip()), (2, "no project is named 'nobody'. This vault has reports, portal."))
+        self.assertEqual(run(self.root, "work")[0], 2)
+
+
 class RepoOnAChange(ProjectVault):
     """From 2.14.0 a change names its repo, and a rule or a design may name the projects it covers."""
 

@@ -6,8 +6,9 @@
 
 Standard library only. Usage (quote paths with spaces):
 
-  uv run vault.py <vault> index  [--type T[,T]] [--status S[,S]] [--tag TAG] [--all] [--tasks]
+  uv run vault.py <vault> index  [--type T[,T]] [--status S[,S]] [--tag TAG] [--project NAME] [--all] [--tasks]
   uv run vault.py <vault> impact <note> [--depth N]
+  uv run vault.py <vault> work   [<design or epic>] [--project NAME]
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
@@ -304,6 +305,33 @@ class Vault:
     def projects(self) -> list[Project]:
         """The projects of this vault: at least one."""
         return read_projects(self.config())
+
+    def covers(self, n: Note, project: Project) -> bool:
+        """Whether ``n`` is of use to ``project``. A note that names no project is of use to each one.
+
+        A task, a part, and a release note follow their parent, an epic its changes, and a charter the project that names it.
+        """
+        parent = next((p for p in (self.resolve(t) for t in n.rels["parent"]) if p is not None and p is not n), None)
+        if n.type == "change":
+            owner = self.project_of(n)
+            return owner is None or owner is project  # one with no known repo is shown, because lint asks for its repo
+        if n.type == "epic":
+            changes = [c for c in self.notes if c.type == "change" and n in [self.resolve(t) for t in c.rels["epic"]]]
+            return not changes or any(self.covers(c, project) for c in changes)
+        if n.type in {"task", "release"} and parent is not None and parent.type == "change":
+            return self.covers(parent, project)
+        if n.type == "part" and parent is not None and parent.type == "design":
+            n = parent
+        named = as_list(n.fm.get("projects"))
+        owners = [p for p in self.projects if self.resolve(p.charter) is n]
+        return (not named or project.name in named) and (not owners or project in owners)
+
+    def project_named(self, name: str) -> Project | None:
+        """The project called ``name``; says which there are when there is none."""
+        found = next((p for p in self.projects if p.name == name), None)
+        if found is None:
+            print(f"no project is named '{name}'. This vault has {', '.join(p.name for p in self.projects if p.name) or 'none'}.", file=sys.stderr)
+        return found
 
     def project_of(self, change: Note) -> Project | None:
         """The project that owns the change's ``repo``; the only one when the change names no repo, else ``None``."""
@@ -767,8 +795,11 @@ def cmd_index(v: Vault, a: argparse.Namespace) -> int:
     hidden = frozenset() if a.all else CLOSED
     # Tasks are many and small: left out unless asked for, to keep the index cheap.
     show_tasks = a.tasks or bool(a.type and "task" in a.type)
+    project = v.project_named(a.project) if a.project else None
+    if a.project and project is None:
+        return 2
     for n in _filter(v, a.type, a.status, a.tag, hidden):
-        if n.type == "task" and not show_tasks:
+        if (n.type == "task" and not show_tasks) or (project is not None and not v.covers(n, project)):
             continue
         print(index_line(n))
     return 0
@@ -923,6 +954,11 @@ def table_faults(n: Note, kids: list[Note], v: Vault) -> list[str]:
     return faults
 
 
+def repo_shown(c: Note, v: Vault) -> str:
+    """``repo reports-api`` for a change, in a vault with more than one repo; empty where there is nothing to tell apart."""
+    return f"repo {prop(c, 'repo') or '-'}" if len(v.repos) > 1 else ""
+
+
 def cmd_tasks(v: Vault, a: argparse.Namespace) -> int:
     """Where a change stands, in one line, then its tasks in order with their needs (ADR-016, ADR-027)."""
     change = v.resolve(a.change)
@@ -949,6 +985,8 @@ def cmd_tasks(v: Vault, a: argparse.Namespace) -> int:
         line += f" Can start: {', '.join(ready)}."
     if added:
         line += f" Added: {', '.join(added)}."
+    if repo_shown(change, v):
+        line += f" {repo_shown(change, v).capitalize()}."
     print(line)
     for k in kids:
         commit = " ".join(as_list(k.fm.get("commit"))) or "-"
@@ -967,7 +1005,7 @@ def change_line(c: Note, v: Vault, tasks: dict[str, list[Note]]) -> tuple[str, b
     """One line for a change in ``work``, and whether the change itself can start."""
     live = [k for k in tasks.get(c.name, []) if k.status not in INACTIVE]
     done = sum(k.status in TASK_DONE for k in live)
-    parts = [change_name(c), c.status, f"{done} of {len(live)} {min(TASK_DONE, default='finished')}"]
+    parts = [change_name(c), c.status, *filter(None, [repo_shown(c, v)]), f"{done} of {len(live)} {min(TASK_DONE, default='finished')}"]
     needs = [n for n in (v.resolve(t) for t in c.rels["depends_on"]) if n is not None and n.type == "change"]
     waiting = [n for n in needs if n.status not in CHANGE_CLOSED and n.status not in INACTIVE]
     if needs:
@@ -983,27 +1021,40 @@ def change_line(c: Note, v: Vault, tasks: dict[str, list[Note]]) -> tuple[str, b
 
 
 def cmd_work(v: Vault, a: argparse.Namespace) -> int:
-    """A design's or an epic's changes, grouped by epic, with what can start now. It writes nothing (ADR-025, ADR-028)."""
-    start = v.resolve(a.note)
-    if not start or start.type not in {"design", "epic"}:
-        print(f"not a design or an epic: {a.note}", file=sys.stderr)
+    """A design's or an epic's changes, grouped by epic, with what can start now. It writes nothing (ADR-025, ADR-028).
+
+    With a project and no note, it shows each open change of that project.
+    """
+    project = v.project_named(a.project) if a.project else None
+    if a.project and project is None:
+        return 2
+    start = v.resolve(a.note) if a.note else None
+    if (a.note or project is None) and (not start or start.type not in {"design", "epic"}):
+        print(f"not a design or an epic: {a.note}" if a.note else "name a design or an epic, or a project with --project", file=sys.stderr)
         return 2
     tasks, members = tasks_by_change(v), citers(v, "epic")
     by_order = lambda notes: sorted(notes, key=task_order)  # noqa: E731
-    if start.type == "epic":
+    if start is None:
+        changes = by_order(c for c in v.notes if c.type == "change" and c.status not in CLOSED and v.covers(c, project))
+        epics = sorted({e.name: e for c in changes for e in linked(c, v, "epic") if e.type == "epic"}.values(), key=lambda e: e.name)
+    elif start.type == "epic":
         changes = by_order(c for c in members.get(start.name, []) if c.type == "change")
         epics = [start]
     else:
         changes = by_order(c for c in citers(v, "parent").get(start.name, []) if c.type == "change")
         epics = sorted({e.name: e for e in [*(n for n in citers(v, "parent").get(start.name, []) if n.type == "epic"),
                                             *(e for c in changes for e in linked(c, v, "epic") if e.type == "epic")]}.values(), key=lambda e: e.name)
+    if start is not None and project is not None:
+        changes = [c for c in changes if v.covers(c, project)]
+        epics = [e for e in epics if e is start or v.covers(e, project)]
     groups: list[tuple[str, list[Note]]] = []
     for e in epics:
         want = epic_status(members.get(e.name, []))
         head = f"Epic {e.name}: {e.status}" + (f" (its changes give {want})" if e.status != want else "")
         groups.append((head, [c for c in changes if e in linked(c, v, "epic")]))
     loose = [c for c in changes if not any(e.type == "epic" for e in linked(c, v, "epic"))]
-    if loose and start.type == "design":
+    grouped = start is None or start.type == "design"
+    if loose and grouped:
         groups.append(("No epic", loose))
     lines, can = [], []
     for head, group in groups:
@@ -1016,9 +1067,12 @@ def cmd_work(v: Vault, a: argparse.Namespace) -> int:
             if startable:
                 can.append(change_name(c))
     started = [change_name(c) for c in changes if c.status == CHANGE_STARTED]
-    top = f"{start.name}: {start.type}, {start.status}. {len(changes)} change(s)"
-    top += f" in {len(epics)} epic(s)" if start.type == "design" else ""
-    top += f", {len(loose)} in none." if loose and start.type == "design" else "."
+    if start is None:
+        top = f"{project.name}: project. {len(changes)} open change(s)"
+    else:
+        top = f"{start.name}: {start.type}, {start.status}. {len(changes)} change(s)" + (f" of {project.name}" if project is not None else "")
+    top += f" in {len(epics)} epic(s)" if grouped else ""
+    top += f", {len(loose)} in none." if loose and grouped else "."
     if started:
         top += f" {CHANGE_STARTED.capitalize()}: {', '.join(started)}."
     if can:
@@ -1112,7 +1166,8 @@ def close_pending(v: Vault) -> int:
     """Changes that may have merged and wait for their close: the skill checks each branch in git."""
     waiting = [c for c in v.notes if c.type == "change" and c.status in GATE_OPEN and c.status not in CLOSED]
     for c in waiting:
-        print(f"{c.name} | {c.status} | pr {prop(c, 'pr') or '-'} | ado {prop(c, 'ado') or '-'} | merged_by {prop(c, 'merged_by') or '-'}")
+        repo = f" | {repo_shown(c, v)}" if repo_shown(c, v) else ""
+        print(f"{c.name} | {c.status}{repo} | pr {prop(c, 'pr') or '-'} | ado {prop(c, 'ado') or '-'} | merged_by {prop(c, 'merged_by') or '-'}")
     print(f"{len(waiting)} change(s) not closed.")
     return 0
 
@@ -2216,6 +2271,7 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("--tag")
         s.add_argument("--all", action="store_true", help=f"include closed notes ({', '.join(sorted(CLOSED))})")
     sub.choices["index"].add_argument("--status", type=comma_set)
+    sub.choices["index"].add_argument("--project", help="only the notes of this project, and those that cover every project")
     sub.choices["index"].add_argument("--tasks", action="store_true", help="include task notes, which are left out by default")
     s = sub.add_parser("close", help="the script's half of the close: --check, --pending, or --release")
     s.add_argument("change", nargs="?")
@@ -2224,8 +2280,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--pending", action="store_true", help="list each change that is agreed or in progress, not closed")
     mode.add_argument("--release", action="store_true", help="write the release note from the three answers")
     s.add_argument("--today", help="the date for the release note (YYYY-MM-DD); default today")
-    s = sub.add_parser("work", help="a design's or an epic's changes, grouped by epic, with what can start now; writes nothing")
-    s.add_argument("note")
+    s = sub.add_parser("work", help="a design's, an epic's, or a project's changes, grouped by epic, with what can start now; writes nothing")
+    s.add_argument("note", nargs="?", help="a design or an epic; with --project it may be left out")
+    s.add_argument("--project", help="only the changes of this project")
     s = sub.add_parser("tasks", help="where a change stands and which tasks can start, in one line, then its tasks in order")
     s.add_argument("change")
     s.add_argument("--table", action="store_true", help="print the written task table for the change's Tasks section")
