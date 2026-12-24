@@ -2214,6 +2214,74 @@ class AddProject(ProjectVault):
         self.refused(self.add(), "Update the plugin first")
 
 
+class WorkingRepo(ProjectVault):
+    """``repo``: which project the working folder is in, and whether a change is built there."""
+
+    def setUp(self):
+        super().setUp()
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL])
+        for name, repo, order in (("new-column", "reports-api", 1), ("new-page", "portal-web", 2), ("no-repo", "", 3), ("moved-away", "elsewhere", 4)):
+            note(self.root, f"55-changes/{name}/{name}.md", f'type: change\nschema: "2.14.0"\nstatus: ready\nsummary: S.\ncreated: 2026-12-10\norder: {order}\nrepo: {repo}')
+
+    def here(self, origin: str, *change: str) -> tuple[int, str, str]:
+        return run(self.root, "repo", *change, "--origin", origin)
+
+    def test_each_repo_of_one_vault_finds_its_own_project(self):
+        for origin, repo, project, approval in (
+            ("https://github.com/example/reports-api.git", "reports-api", "reports", "on"),
+            ("git@github.com:Example/Reports-API.git", "reports-api", "reports", "on"),
+            ("ssh://git@ssh.github.com:443/example/portal-web.git", "portal-web", "portal", "off"),
+        ):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.here(origin), (0, f"repo: {repo}\nproject: {project}\nself-approval: {approval}\n", ""))
+
+    def test_an_origin_that_is_not_listed_stops_and_shows_no_sign_in(self):
+        for origin, words in (
+            ("https://alex:secret@github.com/example/other.git", "github.com/example/other, is not in"),
+            ("https://alex:secret@localhost/other.git", "https://localhost/other.git, is not in"),
+            ("", "has no git origin"),
+        ):
+            with self.subTest(origin=origin):
+                code, out, err = self.here(origin)
+                self.assertEqual((code, out), (vault.NO_MATCH, ""))
+                self.assertIn(words, err)
+                self.assertIn("portal-web, reports-api", err)
+                self.assertNotIn("secret", err)
+
+    def test_a_change_of_another_repo_stops_and_names_the_right_one(self):
+        api = "https://github.com/example/reports-api"
+        self.assertEqual(self.here(api, "new-column")[0], 0)
+        for change, words in (
+            ("new-page", "C2 new-page is built in portal-web (https://github.com/example/portal-web), and this folder is reports-api."),
+            ("no-repo", "C3 no-repo names no repo."),
+            ("moved-away", "names the repo 'elsewhere', which is not in"),
+        ):
+            with self.subTest(change=change):
+                code, out, err = self.here(api, change)
+                self.assertEqual((code, out), (vault.WRONG_REPO, ""))
+                self.assertIn(words, err)
+        self.assertEqual(self.here(api, "nothing")[0], 2)
+
+    def test_a_vault_with_no_list_is_never_stopped(self):
+        for repo in ("https://github.com/example/reports-api", ""):
+            self.settings(repo=repo)
+            for origin in ("https://github.com/alex/reports-api", ""):  # a fork, and a folder that is no repo
+                with self.subTest(repo=repo, origin=origin):
+                    self.assertEqual(self.here(origin, "new-column")[0], 0)
+
+    def test_the_vaults_own_copy_reads_origin_from_the_working_folder(self):
+        clone = self.root.parent / "clone"
+        clone.mkdir()
+        script = self.root / "_meta" / "scripts" / "vault.py"
+        ask = lambda: subprocess.run([sys.executable, str(script), str(self.root), "repo"], cwd=clone, capture_output=True, text=True, encoding="utf-8")  # noqa: E731
+        git = lambda *argv: subprocess.run(["git", *argv], cwd=clone, check=True, capture_output=True)  # noqa: E731
+        git("init", "-q")
+        self.assertEqual(ask().returncode, vault.NO_MATCH)
+        git("remote", "add", "origin", "git@github.com:example/portal-web.git")
+        self.assertIn("repo: portal-web\n", ask().stdout)
+
+
 class RepoOnAChange(ProjectVault):
     """From 2.14.0 a change names its repo, and a rule or a design may name the projects it covers."""
 

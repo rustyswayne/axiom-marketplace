@@ -10,6 +10,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> impact <note> [--depth N]
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
+  uv run vault.py <vault> repo   [<change>] [--origin URL]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
   uv run vault.py <vault> lint
   uv run vault.py <vault> stale  [--today YYYY-MM-DD]
@@ -38,7 +39,11 @@ the universal lexicon, the views in 90-views/) into the vault and add any missin
 (home note, vault README). They need the plugin's ``assets/vault`` folder, so run them from the plugin
 copy of this script, not from the copy inside a vault.
 
-Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run.
+``repo`` names the repo and the project of the working folder, from its ``origin``. Given a change, it also
+checks that the change is built there. It runs the same from the copy inside a vault.
+
+Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run,
+3 = ``repo`` found no match in the settings, 4 = the change belongs to another repo.
 
 This file holds classes and functions together on purpose. It is copied into every vault
 as one script (``_meta/scripts/vault.py``), so it cannot be split into modules.
@@ -50,6 +55,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -1018,6 +1024,57 @@ def cmd_work(v: Vault, a: argparse.Namespace) -> int:
     if can:
         top += f" Can start: {', '.join(can)}."
     print("\n".join([top, *lines]))
+    return 0
+
+
+NO_MATCH, WRONG_REPO = 3, 4
+
+
+def working_origin() -> str:
+    """The ``origin`` address of the working folder's repo; ``""`` when it has none, or git cannot say."""
+    try:
+        done = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
+    """The repo and the project of the working folder, and whether a change is built there. It never guesses."""
+    change = v.resolve(a.change) if a.change else None
+    if a.change and (not change or change.type != "change"):
+        print(f"not a change: {a.change}", file=sys.stderr)
+        return 2
+    listed = any(p.listed for p in v.projects)
+    origin = working_origin() if a.origin is None else a.origin.strip()
+    address = repo_address(origin)
+    here = [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
+    names = ", ".join(sorted(v.repos)) or "no repo"
+    if len(here) != 1 and listed:
+        if here:
+            why = f"{address} is listed more than once in {VAULT_JSON}; run 'lint'"
+        elif origin:
+            shown = address or re.sub(r"//[^/@]*@", "//", origin)  # an address can hold a sign-in
+            why = f"this folder's origin, {shown}, is not in {VAULT_JSON}, which lists {names}"
+        else:
+            why = f"this folder has no git origin, so its repo is not known; {VAULT_JSON} lists {names}"
+        print(f"error: {why}. Ask which repo is meant; never guess.", file=sys.stderr)
+        return NO_MATCH
+
+    # A vault with no list has one project, and nothing in it stops a person: that is how it worked before the list.
+    project, repo = here[0] if len(here) == 1 else (v.projects[0], next(iter(v.repos), ""))
+    if change is not None and listed:
+        wanted = prop(change, "repo") or (repo if len(v.repos) == 1 else "")
+        if not wanted:
+            print(f"error: {change_name(change)} names no repo. Set its 'repo' to one of {names} first.", file=sys.stderr)
+            return WRONG_REPO
+        if wanted not in v.repos:
+            print(f"error: {change_name(change)} names the repo '{wanted}', which is not in {VAULT_JSON}. It lists {names}.", file=sys.stderr)
+            return WRONG_REPO
+        if wanted != repo:
+            print(f"error: {change_name(change)} is built in {wanted} ({v.repos[wanted]}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
+            return WRONG_REPO
+    print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
     return 0
 
 
@@ -2194,6 +2251,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("update")
     s.add_argument("--dry-run", action="store_true", help="show what would change and change nothing")
     s.add_argument("--assets", help="the plugin's assets/vault folder (default: beside this script's plugin)")
+    s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
+    s.add_argument("change", nargs="?", help="a change that must belong to this repo")
+    s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
     s = sub.add_parser("add-project", help="add a project to the vault's settings; changes no note")
     s.add_argument("--name", required=True, help="the project's name: lowercase words joined with hyphens")
     s.add_argument("--charter", help="the name of its charter note (default: {name}-charter)")
@@ -2222,7 +2282,7 @@ def main(argv: list[str] | None = None) -> int:
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
             "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
-            "add-project": cmd_add, "add-repo": cmd_add}[a.cmd](v, a)
+            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo}[a.cmd](v, a)
 
 
 if __name__ == "__main__":
