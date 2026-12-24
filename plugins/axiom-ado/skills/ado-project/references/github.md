@@ -49,7 +49,7 @@ To create, edit, or merge a PR, use `axiom-ado:pull-requests`. To review or comm
 
 ## Not Available on GitHub
 
-Boards, board columns, backlogs, iterations and sprints, saved queries, and WIQL have no GitHub version in this plugin yet. Say that they are not available, and do not put an issue list in their place without saying what it is. Creating issues from templates is not supported yet either.
+Boards, board columns, backlogs, iterations and sprints, saved queries, and WIQL have no GitHub version in this plugin yet. Say that they are not available, and do not put an issue list in their place without saying what it is. To create an issue from a template, use `axiom-ado:story-author`.
 
 ## Writes and Errors
 

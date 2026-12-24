@@ -1,17 +1,17 @@
 ---
 name: story-author
-description: "Create or update ADO work items (User Story, Bug, Agent Refinement, Skill Proposal, PRD) with consistent shape and markdown-rendered descriptions. Use when: creating any work item from a conversation, drafting bugs, capturing plans, authoring PRDs, or fixing inconsistent work-item formatting. Activates for create story, create bug, file bug, capture plan, write story, new work item, ADO work item, story-author."
+description: "Create or update work items (User Story, Bug, Agent Refinement, Skill Proposal, PRD), as Azure DevOps work items or GitHub issues, with consistent shape and markdown-rendered descriptions. Use when: creating any work item from a conversation, drafting bugs, capturing plans, authoring PRDs, or fixing inconsistent work-item formatting. Activates for create story, create bug, file bug, capture plan, write story, new work item, ADO work item, GitHub issue, create issue, story-author."
 ---
 
 # Story-Author Skill
 
-Single source of truth for creating and formatting ADO work items. The skill owns the templates, the consistent work-item shape, the draft, and the approval; the provider reference holds the field mapping and the write. **Never** write a work item before reading that reference.
+Single source of truth for creating and formatting work items: ADO work items, or GitHub issues. The skill owns the templates, the consistent work-item shape, the draft, and the approval; the provider reference holds the field mapping and the write. **Never** write a work item before reading that reference.
 
 ## When to Use This Skill
 
 This skill activates when the user asks to:
 
-- Create or update any ADO work item from chat
+- Create or update any work item or GitHub issue from chat
 - File a bug ("file a bug", "report a bug")
 - Capture the current plan into a story
 - Author a PRD's feature and child stories
@@ -25,13 +25,13 @@ Run the provider check from the current working directory so it can find the nea
 uv run "<skill-dir>/../../scripts/resolve_provider.py"
 ```
 
-Continue only if the check succeeds with `ado` on the first line. If it prints `github`, say that this skill does not support GitHub yet, and stop before any `az`, ADO, or `gh` call. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
+Continue only if the check succeeds. The first line is the provider, `ado` or `github`. Read the settings file at the path on the next line. Where the workflow uses a roster, look for `team.json` beside that file. On failure, report the guidance or error and stop before contacting a repository service.
 
-Only after the check succeeds, read [references/ado.md](references/ado.md) before drafting. It holds the prerequisites, the field mapping, the routing metadata, and the write, update, and verify steps.
+Only after the check succeeds, read the one reference for that provider before drafting: [references/ado.md](references/ado.md) or [references/github.md](references/github.md). It holds the prerequisites, the field mapping, the routing metadata, and the write, update, and verify steps.
 
 ## Template Types
 
-| Type | ADO work item type | Use for |
+| Type | `workItemType` | Use for |
 |---|---|---|
 | `user-story` | User Story | Standard work; default for capture-plan |
 | `bug` | Bug | Defect reports; title must be `[BUG] ...` |
@@ -39,6 +39,8 @@ Only after the check succeeds, read [references/ado.md](references/ado.md) befor
 | `skill-proposal` | User Story | New chat skill |
 | `prd` | Feature | Feature-level PRD with child stories |
 | `epic` | Epic | A design vault's epic: one goal, with each change's story as its child |
+
+The `workItemType` column is for ADO. A GitHub issue takes the template's `github` block.
 
 ## Templates
 
@@ -79,7 +81,7 @@ Merge tags: template `tags` plus any extra tags the user requests, de-duplicated
 
 ### Step 4: Resolve routing metadata
 
-Resolve the project, area, and optional assignee as the provider reference describes.
+Resolve where the item goes (on ADO the project and area), the optional assignee, and any parent, as the provider reference describes.
 
 ### Step 5: Validate
 
@@ -99,7 +101,7 @@ Present the assembled draft (title, filled body, and AC) inline in chat before a
 ```text
 ### Draft work item
 
-**Type**: User Story
+**Type**: <the provider's type>
 **Title**: Add /healthz metrics endpoint
 
 **Description**:
@@ -121,7 +123,7 @@ Update only the fields that change, as the provider reference describes.
 
 ### Step 9: Verify and surface the result
 
-Verify the write and give the user the work item's URL, as the provider reference describes.
+Verify the write and give the user the item's URL, as the provider reference describes.
 
 ## Output Standards
 
@@ -136,4 +138,4 @@ Verify the write and give the user the work item's URL, as the provider referenc
 
 - Templates: [`templates/`](templates/) (this skill); solution overrides at `.teamwork/templates/`
 - Write helper: [`scripts/wit_write.py`](scripts/wit_write.py)
-- Provider operations: [references/ado.md](references/ado.md)
+- Provider operations: [references/ado.md](references/ado.md), [references/github.md](references/github.md)
