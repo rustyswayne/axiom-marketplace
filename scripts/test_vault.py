@@ -2061,6 +2061,12 @@ class Projects(ProjectVault):
             ([{**self.REPORTS, "repos": ["reports-api"]}], "has a repo with no name"),
             ([{**self.REPORTS, "repos": [repo, repo]}], "lists the repo 'reports-api' twice"),
             ([self.REPORTS, {**self.PORTAL, "repos": [repo]}], "both list the repo 'reports-api'"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api"}]}], "repo 'reports-api' has no address"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": " "}]}], "repo 'reports-api' has no address"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": "example/reports-api"}]}], "'example/reports-api', which is not the address of a repo"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": "https://github.com/example"}]}], "which is not the address of a repo"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": "https://dev.azure.com/org/Team"}]}], "which is not the address of a repo"),
+            ([{**self.REPORTS, "repos": [repo, {"name": "alias", "url": "git@github.com:example/reports-api.git"}]}], "'alias' and 'reports-api' are the same repo"),
         ):
             with self.subTest(message=message):
                 self.settings(projects)
@@ -2082,6 +2088,19 @@ class Projects(ProjectVault):
         self.assertEqual(self.closed_in(""), [])  # one project: a change made before repo existed is its own
         self.settings([self.REPORTS, {**self.PORTAL, "repos": self.REPORTS["repos"]}])
         self.assertEqual(len(self.closed_in("reports-api")), 1)  # listed by both: neither opt-in counts
+
+    def test_two_names_for_one_repo_are_an_error_and_neither_opt_in_counts(self):
+        """The label a change picks must not decide whether its author may approve it."""
+        alias = {**self.PORTAL, "repos": [{"name": "alias", "url": "git@github.com:example/reports-api.git"}]}
+        self.charters()
+        self.verify_part()
+        self.release()
+        for first, second in ((True, False), (False, True)):
+            self.settings([{**self.REPORTS, "allowSelfApproval": first}, {**alias, "allowSelfApproval": second}])
+            for repo in ("reports-api", "alias"):
+                with self.subTest(repo=repo, reports=first, portal=second):
+                    self.assertEqual(len(self.closed_in(repo)), 1)
+                    self.assertTrue(any("'alias' and 'reports-api' are the same repo" in line for line in self.errors()), self.errors())
 
     def test_only_the_boolean_true_turns_it_on_for_a_project(self):
         for value in ("true", 1, None, False):
@@ -2167,9 +2186,19 @@ class RepoOnAChange(ProjectVault):
                 (line,) = self.change_in(repo, pr)
                 self.assertTrue(line.startswith("ERROR") and "its pull request is in " in line, line)
 
+    def test_an_empty_repo_is_checked_against_the_only_one(self):
+        right, wrong = "https://github.com/example/reports-api/pull/12", "https://github.com/example/portal-web/pull/12"
+        self.charters("reports-charter")
+        for settings in ({"projects": [self.REPORTS]}, {"repo": "https://github.com/example/reports-api"}):
+            with self.subTest(settings=settings):
+                self.settings(**settings)
+                self.assertEqual(self.change_in("", right), [])
+                (line,) = self.change_in("", wrong)
+                self.assertTrue(line.startswith("ERROR") and "its pull request is in github.com/example/portal-web" in line, line)
+
     def test_every_form_of_one_address_is_the_same_repo(self):
         for forms in (
-            ("https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "https://www.github.com/O/R/"),
+            ("https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "https://www.github.com/O/R/", "https://github.com/o/r/tree/main"),
             ("https://dev.azure.com/o/p/_git/r", "https://o@dev.azure.com/o/p/_git/r", "git@ssh.dev.azure.com:v3/o/p/r",
              "https://o.visualstudio.com/p/_git/r", "o@vs-ssh.visualstudio.com:v3/o/p/r"),
             ("https://dev.azure.com/o/_git/r", "https://dev.azure.com/o/r/_git/r"),
