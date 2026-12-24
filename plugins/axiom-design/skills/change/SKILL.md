@@ -58,7 +58,7 @@ uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema
 3. **A task that edits the same file as another needs it.** Compare the Files lists of the tasks. Give no need where there is none: two tasks that share no file and no result can be built at the same time, and say so.
 4. A task is one commit. It names its files and the test that proves it.
 5. **Write the table.** Put what `vault.py "<vault>" tasks <change> --table` prints in the change's Tasks section, and add the reason after a need. Write it again when a task is added or a need changes; lint warns when it differs from the task notes.
-6. When the person agrees and sets `ready`, write `tasks_planned` and `tasks_total` on the change, and offer the story through `axiom-repos:story-author`. Put its ID, or in a GitHub repo its issue number, in `ado`; a change has one story. When its epic was published, the story's parent is the epic's Epic. In a GitHub repo the story is an issue. When the work already has one, ask for its number and create none.
+6. When the person agrees and sets `ready`, write `tasks_planned` and `tasks_total` on the change, and draft its story through `axiom-repos:story-author` for the person to approve. Do it now, not when the work starts. Put its ID, or in a GitHub repo its issue number, in `ado`; a change has one story. When its epic was published, the story's parent is the epic's Epic. In a GitHub repo the story is an issue. When the work already has one, ask for its number and create none.
 
 ## 5. Epics
 
@@ -86,6 +86,11 @@ An epic is one goal, and optional. It groups the changes toward that goal, under
 5. The epic note embeds `epic.base`, a board of its changes. The design hub embeds `design-work.base`, its changes grouped by epic. Nobody keeps either table by hand.
 
 ## 6. Build
+
+**First, its story or issue.** Before the branch is made, read `ado` on the change. When it is empty, stop: make no branch, and start no task. Say that the change has no story or issue yet, and draft one through `axiom-repos:story-author`, or take the number of one that exists. Write the number in `ado`, then go on.
+
+- **Only the person can say a change needs none**, and only for the change they name. Silence, "start building", or a yes to the plan is not that answer. Add a line of its own to the change's TL;DR, beside the lines already there and in place of none: `- **No issue:** {who} said this change needs none, {date}.` `{who}` is the person's name: from the vault's stakeholders note, or `git config user.name`, or ask. Never write "the requester" or "the user". Leave `ado` empty, and go on. The next change is asked again.
+- When `axiom-repos` stops because the repo has no provider in its settings, say so and offer `axiom-repos:init-solution`. A missing setting is not a reason to go on without an issue. Neither is `axiom-repos` not being installed: ask the person for the number.
 
 When the branch is made (`axiom-repos:git-branching`), set the change `in-progress`. Before the first task, read the TL;DR lines for its decisions back to the owner and ask them to confirm. Then:
 

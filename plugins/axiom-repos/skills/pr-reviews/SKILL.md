@@ -34,7 +34,7 @@ Only after the check succeeds, read the one reference for that provider, and not
 
 ### 1. Read the PR
 
-Read the PR's metadata, changed files, linked story, and existing comments, as the provider reference describes.
+Read the PR's metadata, changed files, linked story, and existing comments, as the provider reference describes. When the description says that the change has no issue, there is no linked story to read: use the change's Acceptance in the design vault, or the description when you cannot read the vault.
 
 ### 2. Load Quality Standards
 
@@ -129,7 +129,7 @@ Python (`axiom-engineering:python-quality`):
 
 These checks apply to every repo:
 
-- [ ] Changes align with the linked story's acceptance criteria
+- [ ] Changes align with the acceptance criteria of the linked story, or of the change when it has no issue
 - [ ] No project-specific configuration values are hardcoded
 - [ ] New files follow project naming conventions
 - [ ] Documentation updated if behavior changed

@@ -63,13 +63,29 @@ git push -u origin {branch-name}
 
 ### 2. Draft the Close (When the Work Is a Change)
 
-When `.teamwork/project.json` has a `vault` entry, look in that design vault for a change (`type: change`) whose `ado` lists the story (on GitHub, the issue number). With none, skip to step 3, except on GitHub: there, when an open change has an empty `ado`, first ask the user whether this PR builds one of them. If it does, write the issue number in its `ado` and draft its close.
+When `.teamwork/project.json` has a `vault` entry, find the change (`type: change`) that this PR builds in that design vault. Look in this order, on both providers, and stop at the first match:
+
+- **The branch is named after an open change's note, with no story ID,** and that change's TL;DR has a "No issue" line: that is the change. Leave its `ado` empty, draft its close, and follow **A change with no issue** below for the rest of the lifecycle
+- **A change's `ado` lists the story** (on GitHub, the issue number): draft its close
+- **On GitHub only,** an open change has an empty `ado` and no "No issue" line: ask the user whether this PR builds it. If it does, write the issue number in its `ado` and draft its close
+
+With no match, skip to step 3. To draft the close:
 
 1. Answer the three questions under the change's `## Close`, one line each, from the change and the branch's commits: what the product can do now, what someone running it must do differently, and who must be told and what must be migrated. "Nothing" is an answer; write it. Write the answers into the change, and show them to the user before you open the PR
 2. When `axiom-design` is installed, run the rest of the draft steps of `axiom-design:vault-close`: each part's update under the Delta, and the tests the change touches
 3. If the user asks to skip the draft, open the PR anyway. Set `close_draft: owed` on the change, and write "The close is owed." in the description
 
 The draft is kept current through review. After the merge, `axiom-design:vault-close` applies it.
+
+#### A change with no issue
+
+This applies only when the change that this PR builds has a "No issue" line that names the person who said so. Do not ask for a number, and do not create an issue. Everything else in the lifecycle stays as it is, including the reviewers, the checks, and the approval of the merge.
+
+- **Create (step 3):** the title is `{descriptive title}`, with no `[#{story-id}]`. The description has no `Resolves` line, and says that the change has no issue, and who decided it. Send no work-item fields, and leave out what the reference says to tell the user about the story or issue
+- **Link (step 4):** skip all of it, the check of the link too
+- **Merge (step 6):** skip the work-item transition, and the check that the issue closed
+
+If the repo's own rules refuse a PR with no work item, tell the user what the rule said, and stop. Do not make up a number.
 
 ### 3. Create Pull Request
 
@@ -83,9 +99,9 @@ Create it as the provider reference describes, with:
 
 ### 4. Link Work Item (Required)
 
-Every PR must be linked to its parent user story. The `#{story-id}` mention in the description is not enough.
+Skip this step for **A change with no issue** (step 2). Every other PR must be linked to its parent user story. The `#{story-id}` mention in the description is not enough.
 
-- Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, ask the user before creating the PR
+- Resolve the story ID from the branch name (`{story-id}-{slug}` per `project.json`). If the branch does not encode an ID, stop and ask the user before creating the PR
 - Link the work item and verify the link as the provider reference describes
 
 ### 5. Assign Reviewers
@@ -109,8 +125,8 @@ For a change, once the PR has completed, hand over to `axiom-design:vault-close`
 
 Defaults, which apply to every repo:
 
-- Title format: `[#{story-id}] {descriptive title}`
-- The description includes `Resolves #{story-id}`, a summary of changes, and testing notes
+- Title format: `[#{story-id}] {descriptive title}`, or only the title for a change with no issue
+- The description includes `Resolves #{story-id}`, unless the change has no issue, with a summary of changes and testing notes
 - At least one independent reviewer (not the author) assigned before merge, except an approved solo merge on GitHub
 - No-squash merge commit for feature branches, so each fix keeps its own commit
 - Draft PRs for work in progress

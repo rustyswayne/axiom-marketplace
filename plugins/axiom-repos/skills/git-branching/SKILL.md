@@ -46,6 +46,16 @@ Only after the check succeeds, read the one reference that matches the first lin
 - Check before creating, with a pattern anchored at the start of the branch name. Do not search for the story ID as a substring: story `1234` would match `51234-fix-login` and `12345-cost-pipeline`. Run the branch lookup in the provider reference
 - Check out only a branch the listing shows. If the same branch appears locally and on `origin`, use the local one
 
+## The work item comes first
+
+Make no branch for a design vault's change until the change has its work item. When the branch is for a change (`type: change` in the vault that `.teamwork/project.json` names), read the change's `ado` before you create it:
+
+- **It holds a number:** use it as `{story-id}`.
+- **It is empty:** stop. Say that the change has no story or issue yet, draft one with `axiom-repos:story-author`, or ask for the number of one that exists. Write the number in the change's `ado`, then create the branch.
+- **It is empty, and the change's TL;DR has a "No issue" line:** a person said that this change needs none. Name the branch after the change's note, and leave `{story-id}-` out of the pattern. Leave `(#{id})` out of its commit messages.
+
+Only the person can say that a change needs none. Never write that line, or invent a number, on your own.
+
 ## Branch Creation
 
 ```bash

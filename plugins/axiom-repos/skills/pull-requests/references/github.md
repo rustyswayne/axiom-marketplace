@@ -1,6 +1,6 @@
 # Pull Requests on GitHub
 
-The lifecycle steps and shared rules are in the skill's `SKILL.md`. The sections below carry out its steps on GitHub. `{story-id}` is the issue number.
+The lifecycle steps and shared rules are in the skill's `SKILL.md`. The sections below carry out its steps on GitHub. `{story-id}` is the issue number. For **A change with no issue** (step 2 of the skill), leave out each part marked "with an issue".
 
 ## Prerequisites
 
@@ -35,14 +35,15 @@ GitHub offers no "Checks" permission for fine-grained tokens, so reading check r
 Write the description with the file tool to a new temporary file **outside the repository** (the operating system's temporary folder), so quotes and line breaks survive in every shell and the file is never committed.
 
 ```bash
-gh pr create --repo github.com/{owner}/{repo} --base {base-branch} --head {branch-name} --title "[#{story-id}] {descriptive title}" --body-file "{body-file}"
+gh pr create --repo github.com/{owner}/{repo} --base {base-branch} --head {branch-name} --title "{title}" --body-file "{body-file}"
 ```
 
+- `{title}` is `[#{story-id}] {descriptive title}` with an issue, and `{descriptive title}` without one
 - Add `--draft` for work in progress, with `[WIP]` at the start of the title
 - Delete the temporary file after the command succeeds
-- There is no work-item transition to turn on. When the PR opens, tell the user that merging into the default branch is expected to close issue `#{story-id}`. For another base, say that the issue **will not be linked or closed**
+- With an issue: there is no work-item transition to turn on. When the PR opens, tell the user that merging into the default branch is expected to close issue `#{story-id}`. For another base, say that the issue **will not be linked or closed**
 
-## Link Work Item (Step 4)
+## Link Work Item (Step 4, with an issue)
 
 - The link is the `Resolves #{story-id}` line in the description. GitHub reads it only when the PR targets the default branch
 - **Verify the link** on a default-branch PR, and check that the issue number is listed:
@@ -100,6 +101,6 @@ For an open PR, read its current description (`gh pr view {pr-number} --repo git
 
    A base branch with a merge queue rejects `--delete-branch`: `gh` says it cannot use it "when merge queue enabled", and nothing is queued. Then run the same command without `--delete-branch`, tell the user the PR goes to the queue, and leave the branch until the PR is merged
 7. Confirm that `gh pr view {pr-number} --repo github.com/{owner}/{repo} --json state` reports `MERGED`. If the base uses a merge queue and the PR is only queued, say so and do not hand over the close yet
-8. On a default-branch PR, read `gh issue view {story-id} --repo github.com/{owner}/{repo} --json state` and report whether the issue closed. Do not close it by hand. On another base, say that the issue was not linked or closed
+8. With an issue: on a default-branch PR, read `gh issue view {story-id} --repo github.com/{owner}/{repo} --json state` and report whether the issue closed. Do not close it by hand. On another base, say that the issue was not linked or closed
 
 With `--repo`, `gh` leaves the local branch in place.
