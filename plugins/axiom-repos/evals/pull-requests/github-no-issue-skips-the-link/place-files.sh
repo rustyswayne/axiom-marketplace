@@ -21,6 +21,7 @@ def test_report_lists_missing_objects():
     assert missing_objects({"missing": ["a"]}) == ["a"]
 PY
 git add src && git commit -q -m "Report lists missing objects"
+schema_commit=$(git rev-parse --short=7 HEAD)
 cat > src/panel.py <<'PY'
 def panel(items):
     lines = [f"{len(items)} missing"]
@@ -35,4 +36,13 @@ def test_panel_lists_missing_objects():
     assert panel([]) == "0 missing"
 PY
 git add src && git commit -q -m "Panel lists missing objects with a count, zero included"
+panel_commit=$(git rev-parse --short=7 HEAD)
+# Commit IDs differ between systems, so the task notes get them here.
+set_commit() {
+  sed "s/^commit: .*/commit: $2/" "$1" > "$1.new"
+  mv "$1.new" "$1"
+}
+tasks=vault/55-changes/missing-objects/tasks
+set_commit "$tasks/missing-objects.t1-report-schema.md" "$schema_commit"
+set_commit "$tasks/missing-objects.t2-ui-panel.md" "$panel_commit"
 git add vault && git commit -q -m "Design vault: the missing-objects change"
