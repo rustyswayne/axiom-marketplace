@@ -1,6 +1,5 @@
 ---
 type: agent-refinement
-work_item_type: "User Story"
 title_pattern: "^\\[REFINEMENT\\] .+"
 title_hint: "Prefix with [REFINEMENT]; name the agent/skill"
 required_sections:
@@ -14,6 +13,10 @@ acceptance_criteria_template: |
   - [ ] Agent exhibits the desired behavior when given the reproduction prompt
   - [ ] No regression in existing agent capabilities
   - [ ] Framework documentation updated if behavior is user-facing
+ado:
+  work_item_type: "User Story"
+github:
+  issue_type: "Task"
 ---
 ## Agent/Skill Affected
 

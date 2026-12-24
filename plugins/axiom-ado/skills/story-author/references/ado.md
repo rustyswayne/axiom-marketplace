@@ -19,7 +19,7 @@ MCP read tools may be used to fetch and verify work items, but **not** for write
 
 ## Field Mapping
 
-A template's `work_item_type` is the ADO `workItemType` to create. Its `body_field` is the spec key that holds the filled body: omitted means `description` (`System.Description`), and `repro_steps` means `Microsoft.VSTS.TCM.ReproSteps`, which is what a Bug's form shows (the Bug type here has no Acceptance Criteria field). ADO rejects a field the work item type does not have.
+A template's `ado.work_item_type` is the ADO `workItemType` to create, sent as the spec's `work_item_type`. Its `ado.body_field` is the spec key that holds the filled body. When the template has an `ado.description_template`, the filled summary is the spec's `description`. For `body_field`, omitted means `description` (`System.Description`), and `repro_steps` means `Microsoft.VSTS.TCM.ReproSteps`, which is what a Bug's form shows (the Bug type here has no Acceptance Criteria field). ADO rejects a field the work item type does not have.
 
 ## Resolve Routing Metadata (Step 4)
 
@@ -53,10 +53,10 @@ uv run "<skill-dir>/scripts/wit_write.py" --input spec.json
 | `title` | `System.Title` | plain text |
 | `description` | `System.Description` | **Markdown** (format set automatically) |
 | `acceptance_criteria` | `Microsoft.VSTS.Common.AcceptanceCriteria` | **Markdown**; omit when N/A, and never for a Bug |
-| `repro_steps` | `Microsoft.VSTS.TCM.ReproSteps` | **Markdown**; the body of a Bug (`body_field: repro_steps`), written by a second request after the item is created or updated. If that request fails, the result carries the item's `id` and an `error` saying so: do not create the Bug again, retry only the `repro_steps` with an `update` |
+| `repro_steps` | `Microsoft.VSTS.TCM.ReproSteps` | **Markdown**; the body of a Bug (`ado.body_field: repro_steps`), written by a second request after the item is created or updated. If that request fails, the result carries the item's `id` and an `error` saying so: do not create the Bug again, retry only the `repro_steps` with an `update` |
 | `tags` | `System.Tags` | create only; list of strings (joined with `"; "`) |
 | `assigned_to` | `System.AssignedTo` | email; omit when none |
-| `work_item_type` | the ADO type | create only; from template frontmatter; defaults to `User Story` |
+| `work_item_type` | the ADO type | create only; from the template's `ado` block; defaults to `User Story` |
 | `parent_id` | parent link | create only; added as `Hierarchy-Reverse`; set on the **child** create |
 
 `System.AreaPath` is the project entry's `areaPath` in `.teamwork/project.json`, or `"{project}\\{team}"` when `areaPath` is not set. Do not set it in the spec. Avoid raw control characters in the JSON. If the Markdown is large or has many quotes and backticks, assemble the spec with a tiny Python builder using triple-quoted strings instead of hand-escaping JSON.

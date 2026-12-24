@@ -1,7 +1,7 @@
 {
   "name": "axiom-ado",
-  "version": "1.7.0",
-  "description": "PRs, reviews, branching, and project lookups for GitHub and Azure DevOps, plus Azure DevOps boards and work-item authoring",
+  "version": "1.8.0",
+  "description": "PRs, reviews, branching, and project lookups for GitHub and Azure DevOps, work-item authoring on both, plus Azure DevOps boards",
   "author": { "name": "Axiom Team" },
   "repository": "https://github.com/rustyswayne/axiom-marketplace",
   "keywords": ["azure-devops", "pull-requests", "work-items", "branching"]

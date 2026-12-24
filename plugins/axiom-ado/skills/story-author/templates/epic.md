@@ -1,6 +1,5 @@
 ---
 type: epic
-work_item_type: "Epic"
 title_pattern: "^(?!\\[).+"
 title_hint: "The epic's goal, as its vault note names it; no bracketed prefix"
 required_sections:
@@ -9,6 +8,9 @@ required_sections:
 tags:
   - epic
 requires_acceptance_criteria: false
+ado:
+  work_item_type: "Epic"
+github: {}
 ---
 ## Goal
 
@@ -20,7 +22,7 @@ requires_acceptance_criteria: false
 
 ## Changes
 
-The changes toward this goal, in the order they merge. Each change's story is a child of this Epic.
+The changes toward this goal, in the order they merge. Each change's story is a child of this epic.
 
 {changes}
 

@@ -1,6 +1,5 @@
 ---
 type: skill-proposal
-work_item_type: "User Story"
 title_pattern: "^\\[SKILL\\] .+"
 title_hint: "Prefix with [SKILL]; name and one-line purpose"
 required_sections:
@@ -15,6 +14,10 @@ acceptance_criteria_template: |
   - [ ] Skill activates on listed trigger keywords
   - [ ] Consuming agents produce correct output using the skill
   - [ ] Project override mechanism documented (if applicable)
+ado:
+  work_item_type: "User Story"
+github:
+  issue_type: "Task"
 ---
 ## Skill Name
 

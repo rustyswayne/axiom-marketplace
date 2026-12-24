@@ -4,6 +4,11 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-ado
 
+### 1.8.0 — 2026-12-24
+
+- `story-author` now works in GitHub repositories, creating and updating issues with the same six templates. Azure DevOps behavior is unchanged.
+- Each template keeps its ADO fields in an `ado` block and its GitHub issue type in a `github` block. A solution override in the older flat format still works.
+
 ### 1.7.0 — 2026-12-23
 
 - `git-branching`, `pull-requests`, `pr-reviews`, and `ado-project` now work in GitHub repositories, using the `gh` CLI. Azure DevOps behavior is unchanged.
@@ -45,6 +50,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 2.1.1 — 2026-12-24
+
+- `change` now offers `axiom-ado:story-author` in GitHub repositories too. A change whose work already has an issue still uses its number.
 
 ### 2.1.0 — 2026-12-23
 

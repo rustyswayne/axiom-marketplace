@@ -56,7 +56,7 @@ uv run "<skill-dir>/../../scripts/vault.py" "<vault>" schema
 3. **A task that edits the same file as another needs it.** Compare the Files lists of the tasks. Give no need where there is none: two tasks that share no file and no result can be built at the same time, and say so.
 4. A task is one commit. It names its files and the test that proves it.
 5. **Write the table.** Put what `vault.py "<vault>" tasks <change> --table` prints in the change's Tasks section, and add the reason after a need. Write it again when a task is added or a need changes; lint warns when it differs from the task notes.
-6. When the person agrees and sets `ready`, write `tasks_planned` and `tasks_total` on the change, and offer the ADO story through `axiom-ado:story-author`. Put its ID in `ado`; a change has one story. When its epic was published, the story's parent is the epic's Epic. In a GitHub repo, `axiom-ado:story-author` does not apply: the story is an existing issue, so ask for its number and put it in `ado`.
+6. When the person agrees and sets `ready`, write `tasks_planned` and `tasks_total` on the change, and offer the story through `axiom-ado:story-author`. Put its ID, or in a GitHub repo its issue number, in `ado`; a change has one story. When its epic was published, the story's parent is the epic's Epic. In a GitHub repo the story is an issue. When the work already has one, ask for its number and create none.
 
 ## 5. Epics
 
