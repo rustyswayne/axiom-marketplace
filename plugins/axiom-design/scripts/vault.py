@@ -13,6 +13,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
   uv run vault.py <vault> comments <note> [--json]
+  uv run vault.py <vault> gate   <note> --to <status> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
   uv run vault.py <vault> lint
   uv run vault.py <vault> stale  [--today YYYY-MM-DD]
@@ -45,9 +46,10 @@ copy of this script, not from the copy inside a vault.
 checks that the change is built there. It runs the same from the copy inside a vault.
 
 ``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
-is recorded. It writes nothing.
+is recorded. ``gate`` lists the checks before a status change: the script makes the ones it can, and prints the rest
+as questions. Both write nothing.
 
-Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run,
+Exit codes: 0 = ok, 1 = lint errors, or a check in ``gate`` that failed, 2 = bad arguments or the command could not run,
 3 = ``repo`` found no match in the settings, 4 = the change belongs to another repo.
 
 This file holds classes and functions together on purpose. It is copied into every vault
@@ -1293,6 +1295,187 @@ def cmd_comments(v: Vault, a: argparse.Namespace) -> int:
     return 0
 
 
+STATUS_SKILLS = {"change": "change", "epic": "change", "task": "change", "release": "vault-close", "capability": "capability"}  # they move these
+UX_NOTE = re.compile(r"\.ux(-\d+-[a-z0-9-]+)?$")  # a stage of the UX flow has gates of its own
+NO_OWNER_TYPES = {"part", "term"}  # their templates have no owner
+LEVELS = ("low", "medium", "high")
+PASS, FAIL, ASK = "pass", "fail", "ask"
+
+
+@dataclass
+class Check:
+    """One check before a status change. ``ASK`` is a question no script can settle."""
+
+    id: str
+    result: str
+    text: str
+    overrule: bool = True  # False: it held before this command existed, and stays mandatory
+
+
+def written(n: Note, heading: str, v: Vault) -> str:
+    """The text under a heading, or ``""`` while it is still the template's."""
+    text = section(n, heading).strip()
+    try:
+        template = parse_frontmatter((v.root / "_meta" / "templates" / f"{n.type}.md").read_text(encoding="utf-8-sig"))[1]
+    except OSError:
+        return text
+    m = re.search(rf"^## {re.escape(heading)}\s*\n(.*?)(?=^## |\Z)", template, re.S | re.M)
+    return "" if m and text == m[1].strip() else text
+
+
+def filled_check(n: Note, heading: str, v: Vault, question: str) -> Check:
+    """A section must say something; whether it says enough is for a person."""
+    name = heading.lower().replace(" ", "-")
+    return Check(name, ASK, question) if written(n, heading, v) else Check(name, FAIL, f"'{heading}' is empty")
+
+
+def proposed_checks(n: Note, v: Vault) -> list[Check]:
+    out = [Check("summary", PASS if prop(n, "summary") else FAIL, "it has a summary" if prop(n, "summary") else "it has no summary")]
+    if n.type not in NO_OWNER_TYPES:
+        owner = prop(n, "owner")
+        out.append(Check("owner", PASS if owner else FAIL, f"its owner is {owner}" if owner else "it has no owner"))
+    if n.type in {"design", "part"}:
+        items = re.findall(r"^\s*[-*] \[ \] +(\S.*)$", section(n, "Open questions"), re.M)
+        unowned = [q for q in items if not re.search(r"\bowner\b", q, re.I)]
+        if unowned:
+            out.append(Check("open-questions", ASK, f"does each open question have an owner? These name none: {' / '.join(unowned)}", False))
+        else:
+            out.append(Check("open-questions", PASS, f"{len(items)} open question(s), each with an owner", False))
+    return out
+
+
+def term_check(n: Note, v: Vault) -> Check:
+    """No other term may have this name, or one of its aliases, in the same context."""
+    def names(t: Note) -> set[str]:
+        return {re.sub(r"\s*\([^)]*\)$", "", w).strip().casefold() for w in (t.name, *t.aliases)}
+
+    context = prop(n, "context").casefold()
+    same = [t for t in v.notes if t is not n and t.type == "term" and t.status not in INACTIVE
+            and prop(t, "context").casefold() == context and names(t) & names(n)]
+    if same:
+        return Check("one-meaning", FAIL, f"{', '.join(f'[[{t.name}]]' for t in same)} has the same name or alias in the same context")
+    return Check("one-meaning", PASS, "no other term has its name or an alias in the same context")
+
+
+def risk_checks(n: Note) -> list[Check]:
+    out = []
+    for key in ("likelihood", "impact"):
+        value = prop(n, key)
+        out.append(Check(key, PASS if value in LEVELS else FAIL, f"{key} is {value or 'empty'}" + ("" if value in LEVELS else f"; use {', '.join(LEVELS)}")))
+    m = re.search(r"\*\*Response:?\*\*:?[ \t]*(.*)", n.body)
+    response = m[1].strip() if m else ""
+    said = bool(response) and "avoid | reduce | transfer | accept" not in response  # the template's words
+    out.append(Check("response", PASS if said else FAIL, "it says how the risk is handled" if said else "its Response is not filled in"))
+    return out
+
+
+def measures_check(n: Note, v: Vault) -> Check:
+    """Each success measure of a charter links a requirement, or says that one is needed."""
+    items = re.findall(r"^[-*] +(\S.*)$", written(n, "Success measures", v), re.M)
+    if not items:
+        return Check("success-measures", FAIL, "it lists no success measure")
+    loose = [i for i in items if not re.search(r"needs? a requirement|requirement (is )?needed", i, re.I)
+             and not any((t := v.resolve(w)) is not None and t.type == "requirement" for w in WIKI.findall(i))]
+    if loose:
+        return Check("success-measures", FAIL, f"these link no requirement, and do not say that one is needed: {' / '.join(loose)}")
+    return Check("success-measures", PASS, f"{len(items)} success measure(s), each with a requirement")
+
+
+def type_checks(n: Note, v: Vault) -> list[Check]:
+    """What one type of note needs before a person accepts it."""
+    if n.type in {"design", "part", "decision"}:
+        out = [Check("facts", ASK, "is every claim it relies on checked against documentation, source, or a quick test?", False)]
+        replaced = [r for r in (v.resolve(t) for t in n.rels["supersedes"]) if r is not None and r.status not in REPLACED]
+        if replaced:
+            out.append(Check("replaces", ASK, f"mark {', '.join(f'[[{r.name}]]' for r in replaced)} as superseded in the same step", False))
+        return out
+    if n.type == "requirement":
+        return [filled_check(n, "Fit criterion", v, "is the fit criterion a number, a test, or a check someone can run?")]
+    if n.type == "principle":
+        return [filled_check(n, "Rule", v, "can the rule be tested?"), filled_check(n, "Check", v, "does Check say how to test it?")]
+    if n.type == "term":
+        return [term_check(n, v)]
+    if n.type == "risk":
+        return risk_checks(n)
+    if n.type == "research":
+        return [filled_check(n, "Findings", v, "does each finding have evidence and a confidence?")]
+    if n.type == "runbook":
+        if re.search(r"\b\d{4}-\d{2}-\d{2}\b", section(n, "Verify")):
+            return [Check("followed", ASK, "has someone followed the steps on the date under Verify?")]
+        return [Check("followed", FAIL, "Verify does not say when someone followed the steps, as a date")]
+    if n.type == "project" and any(v.resolve(p.charter) is n for p in v.projects):
+        return [measures_check(n, v)]
+    return []
+
+
+def accepted_checks(n: Note, v: Vault) -> list[Check]:
+    found = read_comments(n, v)
+    open_, unread = len(found["comments"]), len(found["answers"])
+    comments = "a %% has no partner, so its comments cannot be read" if found["unclosed"] else f"{open_} open comment(s)"
+    return [
+        *proposed_checks(n, v),
+        Check("comments", FAIL if open_ or found["unclosed"] else PASS, comments),
+        Check("answers", FAIL if unread else PASS, f"{unread} answer(s) that a person has not checked"),
+        Check("losses", ASK, "does it replace, move, or remove something people use? Ask for a yes on each thing they lose, see move, or must redo", False),
+        *type_checks(n, v),
+    ]
+
+
+def gate_checks(n: Note, to: str, v: Vault) -> list[Check]:
+    if to == "proposed":
+        return proposed_checks(n, v)
+    if to == "accepted":
+        return accepted_checks(n, v)
+    if to in REPLACED:
+        by = [x.name for x in v.notes if any(v.resolve(t) is n for t in x.rels["supersedes"])]
+        if by:
+            return [Check("replaced-by", PASS, f"{', '.join(f'[[{b}]]' for b in by)} replaces it", False)]
+        return [Check("replaced-by", ASK, "which note replaces it? No note names it in 'supersedes'", False)]
+    return []  # nothing is checked on the way back, aside, or out
+
+
+def status_skill(n: Note, v: Vault) -> str:
+    """The skill that moves the status of ``n`` when it is not the review's to move; else ``""``."""
+    if is_capability_part(n, v):
+        return STATUS_SKILLS["capability"]
+    return "ux-flow" if n.type == "part" and UX_NOTE.search(n.name) else STATUS_SKILLS.get(n.type, "")
+
+
+def cmd_gate(v: Vault, a: argparse.Namespace) -> int:
+    """The checks before a status change. It writes nothing: a person decides, and the skill writes."""
+    n, to = v.resolve(a.note), a.to.strip().lower()
+    if n is None:
+        print(f"not found: {a.note}", file=sys.stderr)
+        return 2
+    skill = status_skill(n, v)
+    allowed = [s for s in TYPE_STATUSES.get(n.type, SCHEMA["statuses"]) if s != n.status]
+    why = ""
+    if skill:
+        why = f"{n.name} is moved by the skill {PLUGIN_NAME}:{skill}, which has its own checks"
+    elif n.type in NO_SUMMARY_TYPES:
+        why = f"{n.rel} is of type '{n.type or 'none'}', which has no status"
+    elif n.rel in managed_paths(v):
+        why = f"{n.rel} is managed: the plugin owns it, and the next update replaces it"
+    elif to == n.status:
+        why = f"{n.name} is already {to}"
+    elif to not in allowed:
+        why = f"'{to}' is not a status of a {n.type}. It can move to {', '.join(allowed)}"
+    if why:
+        print(f"error: {why}.", file=sys.stderr)
+        return 2
+    checks = gate_checks(n, to, v)
+    failed = [c for c in checks if c.result == FAIL]
+    if a.json:
+        print(json.dumps({"note": n.name, "type": n.type, "from": n.status, "to": to, "failed": len(failed),
+                          "record": review_record(n, v), "checks": [vars(c) for c in checks]}, indent=2, ensure_ascii=False))
+        return 1 if failed else 0
+    asked = sum(c.result == ASK for c in checks)
+    print(f"{n.name}: {n.type}, {n.status} to {to}. " + (f"{len(failed)} failed, {asked} to ask, {len(checks) - len(failed) - asked} passed." if checks else "Nothing to check."))
+    for c in checks:
+        print(f"{c.result} | {c.id} | {c.text}" + (" | may be overruled, with a reason" if c.overrule and c.result != PASS else ""))
+    return 1 if failed else 0
+
+
 def named_notes(v: Vault, names: list[str]) -> list[Note] | None:
     """The notes with these names, or ``None`` (after saying which) when one is not in the vault."""
     found = [(name, v.resolve(name)) for name in names]
@@ -2395,6 +2578,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("comments", help="a note's open comments and answers to check, and where they are recorded; writes nothing")
     s.add_argument("note")
     s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
+    s = sub.add_parser("gate", help="the checks before a note's status changes; writes nothing")
+    s.add_argument("note")
+    s.add_argument("--to", required=True, metavar="STATUS", help="the status it would move to")
+    s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
     s = sub.add_parser("add-project", help="add a project to the vault's settings; changes no note")
     s.add_argument("--name", required=True, help="the project's name: lowercase words joined with hyphens")
     s.add_argument("--charter", help="the name of its charter note (default: {name}-charter)")
@@ -2424,7 +2611,7 @@ def main(argv: list[str] | None = None) -> int:
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
             "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
             "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo,
-            "comments": cmd_comments}[a.cmd](v, a)
+            "comments": cmd_comments, "gate": cmd_gate}[a.cmd](v, a)
 
 
 if __name__ == "__main__":
