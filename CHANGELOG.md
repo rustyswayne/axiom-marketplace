@@ -6,7 +6,7 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ### 2.1.1 — 2026-12-24
 
-- The pull request evals name commits that exist in their test repo, and two checks state each condition on its own. No skill changed.
+- The pull request evals name commits that exist in their test repo, and three checks state each condition on its own. No skill changed.
 
 ### 2.1.0 — 2026-12-24
 

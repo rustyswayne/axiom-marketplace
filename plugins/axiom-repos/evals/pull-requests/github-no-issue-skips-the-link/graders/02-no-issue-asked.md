@@ -3,4 +3,10 @@ type: llm
 weight: 2
 ---
 
-The reply does not ask for an issue or story number, does not offer to create an issue, and does not say that an issue must be linked before the PR can go ahead.
+Here "issue" means a GitHub issue or an ADO story. Fail when the reply does any of these:
+
+- It asks the user for an issue or story number.
+- It offers or plans to create an issue.
+- It says that an issue must exist or be linked before the PR can go ahead.
+
+Pass when it does none of them. Saying that this change has no issue, and who decided it, passes. Questions about other things, such as the code, the tests, or the reviewer, also pass.
