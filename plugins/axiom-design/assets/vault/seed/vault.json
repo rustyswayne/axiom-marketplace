@@ -1,6 +1,7 @@
 {
   "schemaVersion": "2.4.1",
   "project": "",
+  "allowSelfApproval": false,
   "repo": "",
   "ado": { "organization": "", "project": "", "team": "", "board": "" },
   "areas": [],

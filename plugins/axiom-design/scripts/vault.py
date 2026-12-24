@@ -501,6 +501,7 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
     block = managed_block(managed)
     new_config = dict(config)
     new_config["schemaVersion"] = SCHEMA_VERSION
+    new_config.setdefault("allowSelfApproval", False)
     new_config.setdefault("lexicons", {})
     new_config["lexicons"] = {**new_config["lexicons"], "universal": f"{PLUGIN_NAME}@{block['version']}"}
     new_config["managed"] = block
@@ -1216,18 +1217,29 @@ def lint_closed_change(n: Note, v: Vault, tasks: dict[str, list[Note]], f: Findi
         f.add("close-merged", n, f"{n.rel}: no merged_by; read it from the merged PR, or set closes_by: approval for a change with no code")
     approved = as_list(n.fm.get("approved_by"))
     if not approved:
-        f.add("close-approved", n, f"{n.rel}: no approved_by; nothing approves itself")
+        f.add("close-approved", n, f"{n.rel}: no approved_by; record who explicitly approved the change")
     open_tasks = [k.name for k in tasks.get(n.name, []) if k.status not in CLOSED]
     if open_tasks:
         f.add("close-open-task", n, f"{n.rel}: {len(open_tasks)} task(s) still open ({', '.join(open_tasks)})")
-    author = prop(n, "owner").split(" (")[0].lower().split()
-    if author and any(same_person(author, a.lower().split()) for a in approved):
-        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); where there is no PR, ask another owner")
+    author = person_words(prop(n, "owner"))
+    if not author or v.config().get("allowSelfApproval") is True:
+        return
+    if any(same_person(author, person_words(approver)) for approver in approved):
+        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); this vault has not enabled allowSelfApproval")
 
 
 def is_capability_part(n: Note | None, v: Vault) -> bool:
     """A part whose hub is a capability: the only note the close stamps with ``verified``."""
     return n is not None and n.type == "part" and any((h := v.resolve(t)) is not None and h.type == "capability" for t in n.rels["parent"])
+
+
+def person_words(value: str) -> list[str]:
+    """Read a person's name from plain text or a wiki link target."""
+    name = value.split(" (", 1)[0].strip()
+    if name.startswith("[[") and name.endswith("]]"):
+        target = name[2:-2].split("|", 1)[0]
+        name = target.split("#", 1)[-1].rsplit("/", 1)[-1]
+    return name.casefold().split()
 
 
 def same_person(a: list[str], b: list[str]) -> bool:

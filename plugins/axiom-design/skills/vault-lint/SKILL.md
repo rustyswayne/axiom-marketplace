@@ -76,7 +76,7 @@ Each has one right answer. Show the change in your report.
 | `no release note names it as parent` | Run `vault.py close <change> --release` once the three answers are written |
 | `no merged_by`, `no approved_by` | The names from the merged PR. A change with no code sets `closes_by: approval` and needs an approving owner |
 | `task(s) still open` | Finish, defer, or drop each open task, and say which |
-| `approved by its own author` | Another part owner who can approve |
+| `approved by its own author` | Another part owner who can approve. The project decides whether to enable `allowSelfApproval` as an approval policy. |
 | `a release note names its change` | The change the release records |
 | `'What changes for you' is empty` | Who notices the decision, what they lose or see move, and what they must redo, in plain words, for the owner to confirm. "Nothing" is an answer |
 | `'parent' names [[...]], a ...; a change or an epic names its design in 'parent'` | The design the change or epic comes from, or empty for a small fix with none |

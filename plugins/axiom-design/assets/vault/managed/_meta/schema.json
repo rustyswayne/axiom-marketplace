@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.13.0",
+  "schemaVersion": "2.13.1",
   "statuses": ["draft", "proposed", "accepted", "done", "parked", "dropped", "superseded"],
   "inactiveStatuses": ["dropped", "superseded", "retired", "deferred"],
   "replacedStatuses": ["superseded"],
