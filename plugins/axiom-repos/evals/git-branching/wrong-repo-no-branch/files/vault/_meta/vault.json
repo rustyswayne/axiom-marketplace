@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "2.14.0",
+  "project": "reports",
+  "projects": [
+    {
+      "name": "reports",
+      "charter": "charter",
+      "repos": [{ "name": "reports-api", "url": "https://github.com/example/reports-api" }],
+      "allowSelfApproval": false
+    },
+    {
+      "name": "portal",
+      "charter": "portal-charter",
+      "repos": [{ "name": "portal-web", "url": "https://github.com/example/portal-web" }],
+      "allowSelfApproval": false
+    }
+  ],
+  "areas": ["reports", "portal"],
+  "roles": ["developer"]
+}
