@@ -888,7 +888,7 @@ class Changes(ChangeVault):
         path = self.root / "55-changes/missing-objects/missing-objects.md"
         path.write_text(path.read_text(encoding="utf-8").replace('schema: "2.7.0"', 'schema: "2.6.0"').replace('schema: "2.6.0"', 'schema: "2.6.0"'), encoding="utf-8")
         out = run(self.root, "migrate")[1]
-        self.assertIn(f"55-changes/missing-objects/missing-objects.md: 2.6.0 -> {vault.TEMPLATE_VERSION['change']} (adds closed_on, adds merged_by, adds approved_by, adds confirmed_by, adds close_draft, adds parent, adds order, adds epic)", out)
+        self.assertIn(f"55-changes/missing-objects/missing-objects.md: 2.6.0 -> {vault.TEMPLATE_VERSION['change']} (adds closed_on, adds merged_by, adds approved_by, adds confirmed_by, adds close_draft, adds parent, adds order, adds epic, adds repo)", out)
         props = vault.parse_frontmatter(path.read_text(encoding="utf-8"))[0]
         self.assertEqual(props["schema"], vault.TEMPLATE_VERSION["change"])
 
@@ -1118,7 +1118,7 @@ class TaskNeeds(ChangeVault):
         self.task(1, "todo")
         self.assertEqual(run(self.root, "migrate")[0], 0)
         self.assertIn("depends_on: []", self.task_text(1))
-        self.assertIn(f'schema: "{self.NEW}"', self.task_text(1))
+        self.assertIn(f'schema: "{vault.TEMPLATE_VERSION["task"]}"', self.task_text(1))
 
     def in_flight(self) -> None:
         """A change planned in order under the old rule: T1 finished, T2 in hand, T3 and T4 waiting."""
@@ -1192,10 +1192,10 @@ class Epics(ChangeVault):
         closed = sorted(vault.CHANGE_CLOSED)[0]
         note(self.root, "55-changes/old-fix/old-fix.md", f'type: change\nschema: "2.11.0"\nstatus: {closed}\nsummary: Old.\ncreated: 2026-12-10')
         out = run(self.root, "migrate")[1]
-        self.assertIn("missing-objects.md: 2.11.0 -> 2.12.0 (adds parent, adds order, adds epic)", out)
+        self.assertIn("missing-objects.md: 2.11.0 -> 2.14.0 (adds parent, adds order, adds epic, adds repo)", out)
         props = vault.parse_frontmatter((self.root / "55-changes/missing-objects/missing-objects.md").read_text(encoding="utf-8"))[0]
         self.assertTrue({"parent", "order", "epic"} <= set(props))
-        self.assertEqual(props["schema"], "2.12.0")
+        self.assertEqual(props["schema"], vault.TEMPLATE_VERSION["change"])
         old = (self.root / "55-changes/old-fix/old-fix.md").read_text(encoding="utf-8")
         self.assertIn('schema: "2.11.0"', old)
         self.assertNotIn("epic:", old)
@@ -1399,8 +1399,15 @@ class WorkViews(TempVault):
         text = self.view("work.base")
         order = re.search(r"groupOrder:\n((?:\s+- .*\n)+)", text).group(1)
         self.assertNotIn("closed", order)
-        for tab in ("name: Board", "name: In review", "name: Blocked"):
+        for tab in ("name: Board", "name: By repo", "name: In review", "name: Blocked"):
             self.assertIn(tab, text)
+
+    def test_every_tab_that_home_embeds_exists(self):
+        home = (ASSETS / "seed" / "home.md").read_text(encoding="utf-8")
+        tabs = re.findall(r"!\[\[([\w-]+\.base)#([^\]]+)\]\]", home)
+        self.assertTrue(tabs)
+        for view, tab in tabs:
+            self.assertIn(f"name: {tab}\n", self.view(view))
 
     def test_the_design_and_epic_templates_embed_their_views(self):
         templates = ASSETS / "managed" / "_meta" / "templates"
@@ -1427,7 +1434,7 @@ class WorkViews(TempVault):
         open_hub = note(self.root, "50-designs/report/report.md", 'type: design\nschema: "2.5.0"\nstatus: accepted\nsummary: Report.\ncreated: 2026-12-10')
         done = note(self.root, "50-designs/old/old.md", f'type: design\nschema: "2.5.0"\nstatus: {vault.SHIPPED}\nsummary: Old.\ncreated: 2026-12-10')
         out = run(self.root, "migrate")[1]
-        self.assertIn("50-designs/report/report.md: 2.5.0 -> 2.13.0 (adds the Work section)", out)
+        self.assertIn("50-designs/report/report.md: 2.5.0 -> 2.14.0 (adds the Work section, adds projects)", out)
         text = open_hub.read_text(encoding="utf-8")
         self.assertEqual(text.count("![[design-work.base]]"), 1)
         self.assertNotIn("design-work", done.read_text(encoding="utf-8"))
@@ -1884,6 +1891,31 @@ class Migrate(TempVault):
         code, lines = self.lint()
         self.assertEqual(code, 0, lines)
 
+    def test_a_vault_from_2_13_1_gets_the_new_properties_left_empty(self):
+        """2.14.0: ``repo`` on a change, ``projects`` on a rule or a design, ``built_with`` on a task."""
+        config = vault.read_vault_json(self.root)
+        config["schemaVersion"] = "2.13.1"
+        vault.save_vault_json(self.root, config)
+        old = {
+            "55-changes/new-column/new-column.md": ("change", "2.12.0", "ready", "repo", []),
+            "55-changes/new-column/tasks/new-column.t1-step.md": ("task", "2.11.0", "todo", "built_with", []),
+            "30-requirements/REQ-001-fast.md": ("requirement", "2.5.0", "accepted", "projects", []),
+            "40-principles/plain-words.md": ("principle", "2.5.0", "accepted", "projects", []),
+            "50-designs/report/report.md": ("design", "2.13.0", "accepted", "projects", []),
+            "60-decisions/ADR-001-one-file.md": ("decision", "2.10.0", "accepted", "projects", []),
+        }
+        for rel, (kind, stamp, status, _, _) in old.items():
+            extra = '\nparent: "[[new-column]]"\norder: 1\norigin: plan' if kind == "task" else ""
+            note(self.root, rel, f'type: {kind}\nschema: "{stamp}"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10{extra}')
+        run(self.root, "update")
+        dry = run(self.root, "migrate", "--dry-run")[1]
+        run(self.root, "migrate")
+        for rel, (_, stamp, _, key, empty) in old.items():
+            with self.subTest(note=rel):
+                self.assertIn(f"{rel}: {stamp} -> 2.14.0 (", dry)
+                props = vault.parse_frontmatter((self.root / rel).read_text(encoding="utf-8"))[0]
+                self.assertEqual((props["schema"], props[key]), ("2.14.0", empty))
+
     def test_a_windows_note_keeps_its_line_endings_and_bom(self):
         crlf = self.part.read_text(encoding="utf-8").replace("\n", "\r\n")
         self.part.write_bytes(b"\xef\xbb\xbf" + crlf.encode("utf-8"))
@@ -1926,6 +1958,304 @@ class Migrate(TempVault):
                 self.assertIn(kind, vault.TEMPLATE_VERSION)
                 self.assertLessEqual(vault.version_tuple(version), vault.version_tuple(vault.TEMPLATE_VERSION[kind]))
                 self.assertTrue(step.__doc__)
+
+
+class AnswersAndHistory(TempVault):
+    """From 2.14.0 an answer keeps a marker until a person checks it, and a History section costs no words."""
+
+    TERM = 'type: term\nschema: "2.5.0"\nstatus: accepted\nsummary: A word.\ncreated: 2026-12-10'
+
+    def findings(self) -> list[str]:
+        return [line for line in self.lint()[1] if line.startswith(("ERROR", "WARN"))]
+
+    def test_answers_to_check_are_counted_apart_from_open_comments(self):
+        note(self.root, "20-lexicon/lot.md", self.TERM, "One. %% QUESTION: Why? %%\n\nTwo. %% ANSWERED: H01 %%\n\nThree. %% It is ANSWERED already %%\n")
+        found = self.findings()
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(any("lot.md: 1 answer(s) to check" in line for line in found), found)
+        self.assertTrue(any("lot.md: 2 unprocessed review comment(s)" in line for line in found), found)
+
+    def test_a_checked_answer_leaves_no_finding(self):
+        note(self.root, "20-lexicon/lot.md", self.TERM, "One. %%ANSWERED: H01%%\n")
+        self.assertEqual(len(self.findings()), 1)
+        note(self.root, "20-lexicon/lot.md", self.TERM, "One.\n")
+        self.assertEqual(self.findings(), [])
+
+    def test_history_does_not_count_toward_the_word_budget(self):
+        budget = vault.WORD_BUDGET["term"]
+        rows = "".join(f"| H{i:02} | 2026-12-10 | {'word ' * 30}| A question | Alex |\n" for i in range(1, 11))
+        history = f"\n## History\n\n| ID | Date | Change | Why | Who |\n|---|---|---|---|---|\n{rows}"
+        note(self.root, "20-lexicon/lot.md", self.TERM, "word " * budget + "\n" + history)
+        self.assertEqual(self.findings(), [])
+        note(self.root, "20-lexicon/lot.md", self.TERM, "word " * budget + "\n" + history + "\n## After\n\nwords\n")  # text after it still counts
+        self.assertTrue(any("(budget 200)" in line for line in self.findings()))
+
+
+class ProjectVault(ClosedVault):
+    """Helpers for a vault with a project list in its settings."""
+
+    REPORTS = {"name": "reports", "charter": "reports-charter", "repos": [{"name": "reports-api", "url": "https://github.com/example/reports-api"}], "allowSelfApproval": True}
+    PORTAL = {"name": "portal", "charter": "portal-charter", "repos": [{"name": "portal-web", "url": "https://github.com/example/portal-web"}]}
+
+    def settings(self, projects: object = None, **top: object) -> None:
+        config = vault.read_vault_json(self.root)
+        for key in vault.PROJECT_KEYS:
+            config.pop(key, None)
+        config.pop("projects", None)
+        if projects is not None:
+            config["projects"] = projects
+        vault.save_vault_json(self.root, {**config, **top})
+
+    def charters(self, *names: str) -> None:
+        for name in names or ("reports-charter", "portal-charter"):
+            note(self.root, f"10-project/{name}.md", f'type: project\nschema: "2.5.0"\nstatus: accepted\nsummary: {name}.\ncreated: 2026-12-10')
+
+
+class Projects(ProjectVault):
+    """Schema section 9: the project list in ``_meta/vault.json``, or one project built from the old keys."""
+
+    def closed_in(self, repo: str) -> list[str]:
+        """The findings on self-approval for a change of ``repo`` that its own author approved."""
+        self.closed(owner="Alex Kim", approved_by="Alex Kim", **({"repo": repo} if repo else {}))
+        return [line for line in self.findings() if "approved by its own author" in line]
+
+    def test_with_no_list_the_old_keys_make_one_project(self):
+        for url, name in (
+            ("https://github.com/example/reports-api", "reports-api"), ("https://github.com/example/reports-api.git", "reports-api"),
+            ("git@github.com:example/reports-api.git", "reports-api"), ("https://dev.azure.com/org/Team/_git/reports-api/", "reports-api"), ("", None),
+        ):
+            with self.subTest(url=url):
+                self.settings(repo=url, allowSelfApproval=True)
+                (only,) = vault.Vault(self.root).projects
+                self.assertEqual((list(only.repos), only.charter, only.self_approval, only.listed), ([name] if name else [], "charter", True, False))
+
+    def test_with_no_list_lint_finds_nothing_new(self):
+        self.settings(repo="https://github.com/example/reports-api", allowSelfApproval=False, ado={"organization": ""})
+        self.assertEqual(self.findings(), [])  # not even a missing charter, as before
+
+    def test_one_listed_project_lints_clean_with_its_charter(self):
+        self.settings([self.REPORTS])
+        self.assertEqual(self.findings(), ["ERROR _meta/vault.json: the charter of project 'reports', [[reports-charter]], was not found"])
+        self.charters("reports-charter")
+        self.assertEqual(self.findings(), [])
+
+    def test_each_old_key_beside_a_list_is_a_warning(self):
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL], repo="https://github.com/example/reports-api", ado={}, allowSelfApproval=True)
+        found = self.findings()
+        self.assertEqual(len(found), 3, found)
+        for key in vault.PROJECT_KEYS:
+            self.assertTrue(any(line.startswith("WARN") and f"'{key}' at the top is ignored" in line for line in found), key)
+
+    def test_a_list_that_cannot_be_used_is_an_error(self):
+        self.charters()
+        repo = self.REPORTS["repos"][0]
+        for projects, message in (
+            ([], "'projects' names no project"),
+            ("reports", "'projects' names no project"),
+            (["reports"], "entry 1 is not an object"),
+            ([{**self.REPORTS, "name": ""}], "entry 1 has no name"),
+            ([{**self.REPORTS, "name": "My Reports"}], "has the name 'My Reports'"),
+            ([{**self.REPORTS, "charter": ""}], "project 'reports' names no charter"),
+            ([self.REPORTS, {**self.PORTAL, "name": "reports"}], "two projects are named 'reports'"),
+            ([{**self.REPORTS, "repos": ["reports-api"]}], "has a repo with no name"),
+            ([{**self.REPORTS, "repos": [repo, repo]}], "lists the repo 'reports-api' twice"),
+            ([self.REPORTS, {**self.PORTAL, "repos": [repo]}], "both list the repo 'reports-api'"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api"}]}], "repo 'reports-api' has no address"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": " "}]}], "repo 'reports-api' has no address"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": "example/reports-api"}]}], "'example/reports-api', which is not the address of a repo"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": "https://github.com/example"}]}], "which is not the address of a repo"),
+            ([{**self.REPORTS, "repos": [{"name": "reports-api", "url": "https://dev.azure.com/org/Team"}]}], "which is not the address of a repo"),
+            ([{**self.REPORTS, "repos": [repo, {"name": "alias", "url": "git@github.com:example/reports-api.git"}]}], "'alias' and 'reports-api' are the same repo"),
+        ):
+            with self.subTest(message=message):
+                self.settings(projects)
+                self.assertTrue(any(message in line for line in self.errors()), self.findings())
+
+    def test_self_approval_follows_the_project_that_owns_the_changes_repo(self):
+        self.charters()
+        self.verify_part()
+        self.release()
+        self.settings([self.REPORTS, self.PORTAL], allowSelfApproval=True)  # the old key at the top changes nothing
+        self.assertEqual(self.closed_in("reports-api"), [])
+        (refused,) = self.closed_in("portal-web")
+        self.assertIn("project 'portal' has not enabled allowSelfApproval", refused)
+        for repo in ("", "elsewhere"):  # no project, so nobody's opt-in applies
+            with self.subTest(repo=repo):
+                (refused,) = self.closed_in(repo)
+                self.assertIn("in no project of this vault", refused)
+        self.settings([self.REPORTS])
+        self.assertEqual(self.closed_in(""), [])  # one project: a change made before repo existed is its own
+        self.settings([self.REPORTS, {**self.PORTAL, "repos": self.REPORTS["repos"]}])
+        self.assertEqual(len(self.closed_in("reports-api")), 1)  # listed by both: neither opt-in counts
+
+    def test_two_names_for_one_repo_are_an_error_and_neither_opt_in_counts(self):
+        """The label a change picks must not decide whether its author may approve it."""
+        self.charters()
+        self.verify_part()
+        self.release()
+        urls = ("git@github.com:example/reports-api.git", "ssh://git@ssh.github.com:443/example/reports-api.git")
+        for url, first in ((url, first) for url in urls for first in (True, False)):
+            alias = {**self.PORTAL, "repos": [{"name": "alias", "url": url}], "allowSelfApproval": not first}
+            self.settings([{**self.REPORTS, "allowSelfApproval": first}, alias])
+            for repo in ("reports-api", "alias"):
+                with self.subTest(url=url, repo=repo, reports=first):
+                    self.assertEqual(len(self.closed_in(repo)), 1)
+                    self.assertTrue(any("'alias' and 'reports-api' are the same repo" in line for line in self.errors()), self.errors())
+
+    def test_only_the_boolean_true_turns_it_on_for_a_project(self):
+        for value in ("true", 1, None, False):
+            with self.subTest(value=value):
+                self.assertIs(vault.read_projects({"projects": [{**self.REPORTS, "allowSelfApproval": value}]})[0].self_approval, False)
+
+    def test_update_keeps_the_list_and_adds_no_setting_at_the_top(self):
+        projects = [
+            {**self.REPORTS, "modelRules": [{"name": "Jobs", "paths": ["jobs/"], "action": "try", "model": "any", "thinking": "suggested"}]},
+            {**self.PORTAL, "harnessOff": {"codex": {"plugins": ["axiom-databricks"], "skills": []}},
+             "repos": [{**self.PORTAL["repos"][0], "worktree": {"run": ["npm ci"], "copy": [".env.local"]}}]},
+        ]
+        self.settings(projects, schemaVersion="2.13.1")
+        self.assertEqual(run(self.root, "update")[0], 0)
+        after = vault.read_vault_json(self.root)
+        self.assertEqual(after["projects"], projects)
+        self.assertEqual(after["schemaVersion"], vault.SCHEMA_VERSION)
+        self.assertNotIn("allowSelfApproval", after)
+        self.assertEqual(run(self.root, "update")[1].strip(), "Nothing to update.")
+
+
+class RepoOnAChange(ProjectVault):
+    """From 2.14.0 a change names its repo, and a rule or a design may name the projects it covers."""
+
+    NEW = vault.TEMPLATE_VERSION["change"]
+
+    def two_projects(self) -> None:
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL])
+
+    def change_in(self, repo: str = "", pr: str = "", status: str = "ready", stamp: str = NEW) -> list[str]:
+        self.change(status=status, stamp=stamp, extra=f'changes:\n  - "[[validate.experience]]"\nado: [1001]\nrepo: {repo}\npr: {pr}')
+        return [line for line in self.findings() if "repo" in line or "pull request" in line]
+
+    def test_a_repo_that_is_not_in_the_settings_is_an_error_on_any_change(self):
+        self.two_projects()
+        closed = sorted(vault.CHANGE_CLOSED)[0]
+        for status in ("proposed", "ready", closed):
+            with self.subTest(status=status):
+                (line,) = [x for x in self.change_in("reports", status=status) if "release note" not in x]
+                self.assertTrue(line.startswith("ERROR") and "repo 'reports' is not in _meta/vault.json, which lists portal-web, reports-api" in line, line)
+        self.settings(repo="https://github.com/example/reports-api")
+        self.assertIn("which lists reports-api", self.change_in("portal-web")[0])
+
+    def test_an_open_change_with_no_repo_is_an_error_when_the_vault_has_several(self):
+        self.two_projects()
+        (line,) = self.change_in()
+        self.assertTrue(line.startswith("ERROR") and "names no repo, and this vault has 2; set 'repo' to one of portal-web, reports-api" in line, line)
+        self.assertEqual(self.change_in(status="dropped"), [])
+        self.assertEqual(self.change_in(stamp="2.12.0"), [])  # made before the rule
+        self.settings([self.REPORTS])
+        self.assertEqual(self.change_in(), [])
+
+    def test_a_closed_change_with_no_repo_is_a_warning_when_the_vault_has_several(self):
+        self.two_projects()
+        self.verify_part()
+        self.release()
+        self.closed()
+        path = self.root / "55-changes/missing-objects/missing-objects.md"
+        self.assertEqual(self.findings(), [])  # closed under 2.7.0
+        path.write_text(path.read_text(encoding="utf-8").replace('schema: "2.7.0"', f'schema: "{self.NEW}"'), encoding="utf-8")
+        (line,) = self.findings()
+        self.assertTrue(line.startswith("WARN") and "names no repo; set 'repo' to the one it merged in (portal-web, reports-api)" in line, line)
+
+    def test_a_pull_request_in_another_repo_is_an_error(self):
+        azure = {**self.PORTAL, "repos": [{"name": "portal-web", "url": "https://dev.azure.com/org/Team%20One/_git/portal-web"}]}
+        self.charters()
+        self.settings([self.REPORTS, azure])
+        for repo, pr in (
+            ("reports-api", ""), ("reports-api", "12"), ("reports-api", "https://github.com/Example/reports-api/pull/12"),
+            ("reports-api", "https://github.com/example/reports-api/pull/12/files"),
+            ("portal-web", "https://dev.azure.com/org/Team%20One/_git/portal-web/pullrequest/12"),
+            ("portal-web", "https://org.visualstudio.com/DefaultCollection/Team%20One/_git/portal-web/pullrequest/12?_a=files"),
+        ):
+            with self.subTest(right=pr):
+                self.assertEqual(self.change_in(repo, pr), [])
+        for repo, pr in (
+            ("reports-api", "https://github.com/example/portal-web/pull/12"), ("reports-api", "https://github.com/other/reports-api/pull/12"),
+            ("portal-web", "https://dev.azure.com/org/Team%20Two/_git/portal-web/pullrequest/12"),
+            ("portal-web", "https://github.com/example/portal-web/pull/12"),
+        ):
+            with self.subTest(wrong=pr):
+                (line,) = self.change_in(repo, pr)
+                self.assertTrue(line.startswith("ERROR") and "its pull request is in " in line, line)
+
+    def test_an_empty_repo_is_checked_against_the_only_one(self):
+        right, wrong = "https://github.com/example/reports-api/pull/12", "https://github.com/example/portal-web/pull/12"
+        self.charters("reports-charter")
+        for settings in ({"projects": [self.REPORTS]}, {"repo": "https://github.com/example/reports-api"}):
+            with self.subTest(settings=settings):
+                self.settings(**settings)
+                self.assertEqual(self.change_in("", right), [])
+                (line,) = self.change_in("", wrong)
+                self.assertTrue(line.startswith("ERROR") and "its pull request is in github.com/example/portal-web" in line, line)
+
+    def test_every_form_of_one_address_is_the_same_repo(self):
+        for forms in (
+            ("https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "ssh://git@ssh.github.com:443/o/r.git", "https://www.github.com/O/R/", "https://github.com/o/r/tree/main"),
+            ("https://dev.azure.com/o/p/_git/r", "https://o@dev.azure.com/o/p/_git/r", "git@ssh.dev.azure.com:v3/o/p/r",
+             "https://o.visualstudio.com/p/_git/r", "o@vs-ssh.visualstudio.com:v3/o/p/r"),
+            ("https://dev.azure.com/o/_git/r", "https://dev.azure.com/o/r/_git/r"),
+            ("https://git.example.com:8443/o/r", "https://git.example.com/o/r/-/merge_requests/3"),
+        ):
+            self.assertEqual(len({vault.repo_address(url) for url in forms}), 1, [vault.repo_address(url) for url in forms])
+        for text in ("", "12", "PR 12", "o/r"):
+            self.assertEqual(vault.repo_address(text), "", text)
+
+    def test_a_project_that_is_not_in_the_settings_is_an_error_on_any_note(self):
+        self.two_projects()
+        for kind, rel in (("requirement", "30-requirements/REQ-001-fast.md"), ("principle", "40-principles/plain.md"),
+                          ("design", "50-designs/big/big.md"), ("decision", "60-decisions/ADR-001-one.md")):
+            for names, bad in (("[]", []), ("[reports, portal]", []), ("[reports, portals]", ["portals"])):
+                with self.subTest(kind=kind, projects=names):
+                    note(self.root, rel, f'type: {kind}\nschema: "{self.NEW}"\nstatus: draft\nsummary: S.\ncreated: 2026-12-10\nprojects: {names}')
+                    found = [line for line in self.errors() if "is not in _meta/vault.json" in line]
+                    self.assertEqual([f"project '{name}'" in line for line, name in zip(found, bad, strict=True)], [True] * len(bad))
+            (self.root / rel).unlink()
+
+    def old_changes(self) -> dict[str, Path]:
+        """An open change, a finished one, a dropped one, and one that already names a repo."""
+        closed = sorted(vault.CHANGE_CLOSED)[0]
+        return {
+            slug: note(self.root, f"55-changes/{slug}/{slug}.md", f'type: change\nschema: "2.12.0"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10{extra}')
+            for slug, status, extra in (("going", "in-progress", ""), ("shipped", closed, "\nrepo:"), ("gone", "dropped", ""), ("named", "ready", "\nrepo: elsewhere"))
+        }
+
+    def test_migrate_fills_the_only_repo_on_every_change_and_changes_nothing_else(self):
+        self.settings(repo="https://github.com/example/reports-api")
+        notes = self.old_changes()
+        before = {slug: path.read_text(encoding="utf-8") for slug, path in notes.items()}
+        dry = run(self.root, "migrate", "--dry-run")[1]
+        self.assertEqual(before, {slug: path.read_text(encoding="utf-8") for slug, path in notes.items()})
+        self.assertIn(f"[DRY] would migrate 55-changes/going/going.md: 2.12.0 -> {self.NEW} (adds repo, repo is reports-api)", dry)
+        for slug in ("shipped", "gone"):
+            self.assertIn(f"[DRY] would migrate 55-changes/{slug}/{slug}.md: keeps 2.12.0 (repo is reports-api)", dry)
+        run(self.root, "migrate")
+        for slug in ("shipped", "gone"):
+            lines = [line for line in notes[slug].read_text(encoding="utf-8").splitlines() if not line.startswith("repo:")]
+            self.assertEqual(lines, [line for line in before[slug].splitlines() if not line.startswith("repo:")])
+            self.assertEqual(notes[slug].read_text(encoding="utf-8").count('repo: "reports-api"'), 1)
+        self.assertIn('repo: "reports-api"', notes["going"].read_text(encoding="utf-8"))
+        self.assertIn("repo: elsewhere", notes["named"].read_text(encoding="utf-8"))  # never replaced
+        self.assertIn("Every note is current.", run(self.root, "migrate")[1])
+
+    def test_migrate_fills_no_repo_when_the_vault_has_none_or_several(self):
+        self.charters()
+        for settings in ({}, {"projects": [self.REPORTS, self.PORTAL]}):
+            with self.subTest(settings=settings):
+                self.settings(**settings)
+                notes = self.old_changes()
+                shipped = notes["shipped"].read_bytes()
+                run(self.root, "migrate")
+                self.assertEqual(notes["shipped"].read_bytes(), shipped)
+                self.assertRegex(notes["going"].read_text(encoding="utf-8"), r"(?m)^repo:$")
 
 
 class FolderMoves(ClosedVault):

@@ -60,6 +60,18 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.2.0 — 2026-12-24
+
+**Update the plugin before the vault.** Everyone who shares a vault needs this version first. An older plugin reads the new `ANSWERED` marker as a new comment. Then run `vault-update`, with its migrate step, once per vault. A vault with one project needs no other edit.
+
+- One vault can hold several projects. `_meta/vault.json` takes an optional `projects` list, and each project has its own charter, repos, and `allowSelfApproval`. Without the list, a vault works as before. Schema 2.14.0.
+- A change names its `repo`, and `pr` holds the full address. Lint checks both against the settings. `migrate` writes the repo on every change while the vault has only one, finished changes too.
+- A requirement, principle, design, or decision may name the `projects` it covers.
+- Self-approval comes from the project that owns the change's repo. One project's opt-in never reaches another.
+- A task may say which model built it, in `built_with`. The `change` skill writes it with the commit.
+- Lint counts answers to check (`%% ANSWERED: H01 %%`) apart from open comments. Words under a `## History` heading do not count toward a note's limit.
+- The `work` board has a **By repo** tab.
+
 ### 2.1.2 — 2026-12-24
 
 - Skills name `axiom-repos`, the new name of `axiom-ado`.

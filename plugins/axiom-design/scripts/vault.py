@@ -48,7 +48,10 @@ import json
 import re
 import sys
 from collections.abc import Iterator
+from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
+from urllib.parse import unquote
 
 # ---- schema (read from _meta/schema.json; _meta/schema.md is the page a person reads) ----
 SCHEMA_FILE = "schema.json"
@@ -146,7 +149,9 @@ FENCE = re.compile(r"```.*?```", re.S)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}")
 STATUS_LINE = re.compile(r"^\*\*Status:\*\*", re.M)
-REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # an unprocessed reviewer comment
+REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # a reviewer's comment, or the marker of an answer
+ANSWER_MARKER = re.compile(r"%%\s*ANSWERED\b")  # its comment is answered; a person has not checked the answer yet
+HISTORY = re.compile(r"^## History[ \t]*\n.*?(?=^## |\Z)", re.S | re.M)  # one row per answered comment
 NO_COMMENT_TYPES = {"log", "inbox"}  # a log row quotes a comment; an inbox note keeps raw words
 
 # ---- managed and seeded files (ADR-003) --------------------------------------
@@ -246,7 +251,7 @@ class Note:
         self.schema = " ".join(as_list(self.fm.get("schema"))).strip()  # the template version it was made from
         prose = INLINE_CODE.sub("", FENCE.sub("", self.body))
         self.prose = prose
-        self.words = len(prose.split())
+        self.words = len(HISTORY.sub("", prose).split())  # a note is not longer because its comments were answered
         self.body_links = [t.strip() for t in WIKI.findall(prose)]  # links inside code are examples
         self.rels = {r: link_targets(self.fm.get(r)) for r in RELATIONS}
 
@@ -284,6 +289,113 @@ class Vault:
     def config(self) -> dict:
         """``_meta/vault.json`` as a dict, or ``{}`` when it is missing or unreadable."""
         return read_vault_json(self.root)
+
+    @cached_property
+    def projects(self) -> list[Project]:
+        """The projects of this vault: at least one."""
+        return read_projects(self.config())
+
+    def project_of(self, change: Note) -> Project | None:
+        """The project that owns the change's ``repo``; the only one when the change names no repo, else ``None``."""
+        name = " ".join(as_list(change.fm.get("repo"))).strip()
+        if len(self.projects) == 1 and (not name or not self.projects[0].listed):
+            return self.projects[0]
+        address = repo_address(self.repos.get(name, ""))
+        owners = [p for p in self.projects if name in p.repos or (address and address in map(repo_address, p.repos.values()))]
+        return owners[0] if len(owners) == 1 else None  # two owners is a settings error: neither one's opt-in counts
+
+    @cached_property
+    def repos(self) -> dict[str, str]:
+        """Repo name -> its address, for every project."""
+        return {name: url for p in self.projects for name, url in p.repos.items()}
+
+
+# ---- projects (schema section 9) ------------------------------------------------
+PROJECT_KEYS = ("repo", "ado", "allowSelfApproval")  # they move from the top of vault.json into each entry of the list
+PROJECT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+@dataclass
+class Project:
+    """One project of a vault, from its entry in ``projects`` or from the keys of a vault with no list."""
+
+    name: str
+    charter: str
+    repos: dict[str, str] = field(default_factory=dict)  # repo name -> its address
+    self_approval: bool = False
+    listed: bool = True  # False: built from the old keys
+    faults: list[str] = field(default_factory=list)
+
+
+def repo_name(url: str) -> str:
+    """The name of the repo at ``url``: the last part of its path, without ``.git``."""
+    return re.split(r"[/:]", url.strip().rstrip("/"))[-1].removesuffix(".git")
+
+
+WEB_ADDRESS = re.compile(r"(?:[a-z]+://)?(?:[^/@]+@)?([\w-]+(?:\.[\w-]+)+)(?::\d+(?=/))?[:/]+([^?#]+)")
+PULL_REQUEST_PATH = re.compile(r"/(?:pull|pullrequest|-/merge_requests)/\d+.*$")
+
+
+def repo_address(url: str) -> str:
+    """The repo that ``url`` is in, written one way for HTTPS, SSH, and a pull request; ``""`` when it is no address.
+
+    GitHub has a second SSH host, and Azure DevOps several forms of one address: ``dev.azure.com``, ``{org}.visualstudio.com``, and an SSH host for each.
+    """
+    m = WEB_ADDRESS.match(unquote(url.strip()).casefold())
+    if not m:
+        return ""
+    host, path = m.group(1).removeprefix("www."), PULL_REQUEST_PATH.sub("", m.group(2)).strip("/").removesuffix(".git")
+    parts = path.split("/")
+    if host in {"github.com", "ssh.github.com"}:  # the second is SSH over port 443
+        return "/".join(["github.com", *parts[:2]]) if len(parts) > 1 else ""
+    if host in {"ssh.dev.azure.com", "vs-ssh.visualstudio.com"}:
+        return "/".join(["dev.azure.com", *parts[1:4]]) if len(parts) > 3 else ""  # v3/{org}/{project}/{repo}
+    if host.endswith(".visualstudio.com"):
+        parts = [host.split(".")[0], *(p for p in parts if p != "defaultcollection")]
+        host = "dev.azure.com"
+    if host == "dev.azure.com":
+        at = parts.index("_git") if "_git" in parts else 0
+        repo = parts[at + 1:at + 2]
+        if not at or not repo:
+            return ""
+        parts = parts[:at] + (repo if at > 1 else repo * 2)  # with no project in the address, it has the repo's name
+    return "/".join([host, *parts])
+
+
+def has_project_list(config: dict) -> bool:
+    return "projects" in config
+
+
+def read_projects(config: dict) -> list[Project]:
+    """The ``projects`` list, or one project built from the old keys when there is no list."""
+    if not has_project_list(config):
+        url = str(config.get("repo") or "")
+        repos = {repo_name(url): url} if repo_name(url) else {}
+        return [Project(str(config.get("project") or ""), "charter", repos, config.get("allowSelfApproval") is True, listed=False)]
+    entries = config["projects"] if isinstance(config["projects"], list) else []
+    return [read_project(entry, i) for i, entry in enumerate(entries, 1)]
+
+
+def read_project(entry: object, place: int) -> Project:
+    """One entry of the list, with what is wrong in its shape."""
+    if not isinstance(entry, dict):
+        return Project("", "", faults=[f"entry {place} is not an object"])
+    name = str(entry.get("name") or "")
+    found = Project(name, str(entry.get("charter") or ""), self_approval=entry.get("allowSelfApproval") is True)
+    if not PROJECT_NAME.fullmatch(name):
+        found.faults.append(f"entry {place} has the name '{name}'; use lowercase words joined with hyphens" if name else f"entry {place} has no name")
+    repos = entry.get("repos") or []
+    for repo in repos if isinstance(repos, list) else [repos]:
+        label = str(repo.get("name") or "") if isinstance(repo, dict) else ""
+        if not label:
+            found.faults.append(f"project '{name}' has a repo with no name")
+        elif label in found.repos:
+            found.faults.append(f"project '{name}' lists the repo '{label}' twice")
+        else:
+            url = found.repos[label] = str(repo.get("url") or "").strip()
+            if not repo_address(url):  # lint could not tell whether a pull request is in it
+                found.faults.append(f"repo '{label}' has " + (f"'{url}', which is not the address of a repo" if url else "no address; add its 'url'"))
+    return found
 
 
 # ---- managed files ------------------------------------------------------------
@@ -501,7 +613,8 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
     block = managed_block(managed)
     new_config = dict(config)
     new_config["schemaVersion"] = SCHEMA_VERSION
-    new_config.setdefault("allowSelfApproval", False)
+    if not has_project_list(config):  # with a list, each project has its own setting
+        new_config.setdefault("allowSelfApproval", False)
     new_config.setdefault("lexicons", {})
     new_config["lexicons"] = {**new_config["lexicons"], "universal": f"{PLUGIN_NAME}@{block['version']}"}
     new_config["managed"] = block
@@ -1081,7 +1194,11 @@ def lint_body(n: Note, avoid: dict[str, str], patterns: dict[str, re.Pattern], f
         f.add("strikethrough", n, f"{n.rel}: strikethrough; put history in the log, keep the note current")
     for w in (w for w in avoid if n.type != "term" and patterns[w].search(n.prose)):
         f.add("avoided-word", n, f"{n.rel}: uses '{w}'; lexicon says use [[{avoid[w]}]]")
-    comments = 0 if n.type in NO_COMMENT_TYPES else len(REVIEW_COMMENT.findall(n.prose))
+    markers = [] if n.type in NO_COMMENT_TYPES else REVIEW_COMMENT.findall(n.prose)
+    answers = sum(bool(ANSWER_MARKER.match(m)) for m in markers)
+    comments = len(markers) - answers
+    if answers:
+        f.add("answer-to-check", n, f"{n.rel}: {answers} answer(s) to check (%% ANSWERED: ... %%); read each one, then remove its marker")
     if comments:
         f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run the review pass in design-docs")
     if n.type not in NO_COMMENT_TYPES and n.prose.count("%%") % 2:
@@ -1222,10 +1339,18 @@ def lint_closed_change(n: Note, v: Vault, tasks: dict[str, list[Note]], f: Findi
     if open_tasks:
         f.add("close-open-task", n, f"{n.rel}: {len(open_tasks)} task(s) still open ({', '.join(open_tasks)})")
     author = person_words(prop(n, "owner"))
-    if not author or v.config().get("allowSelfApproval") is True:
+    project = v.project_of(n)
+    if not author or (project is not None and project.self_approval):
         return
     if any(same_person(author, person_words(approver)) for approver in approved):
-        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); this vault has not enabled allowSelfApproval")
+        f.add("close-approver-author", n, f"{n.rel}: approved by its own author ({prop(n, 'owner')}); {self_approval_off(project)}")
+
+
+def self_approval_off(project: Project | None) -> str:
+    """Why an author may not approve their own change."""
+    if project is None:
+        return "its repo is in no project of this vault, so no allowSelfApproval applies"
+    return f"project '{project.name}' has not enabled allowSelfApproval" if project.listed else "this vault has not enabled allowSelfApproval"
 
 
 def is_capability_part(n: Note | None, v: Vault) -> bool:
@@ -1379,6 +1504,64 @@ def lint_managed(v: Vault, config: dict, warns: list[str]) -> None:
             warns.append(f"{rel}: managed file was edited by hand; vault-update will overwrite it")
 
 
+def lint_repo(n: Note, v: Vault, f: Findings) -> None:
+    """From 2.14.0 a change names the one repo it merges in, and its pull request is there."""
+    repo, known = prop(n, "repo"), ", ".join(sorted(v.repos))
+    if not repo:
+        if len(v.repos) > 1 and n.status in CHANGE_CLOSED:
+            f.add("close-repo", n, f"{n.rel}: names no repo; set 'repo' to the one it merged in ({known})")
+        elif len(v.repos) > 1 and n.status not in CLOSED:
+            f.add("change-repo", n, f"{n.rel}: names no repo, and this vault has {len(v.repos)}; set 'repo' to one of {known}")
+        if len(v.repos) != 1:
+            return
+        repo = known  # the only one it can be, so its pull request is still checked
+    if repo not in v.repos:
+        f.add("change-repo-unknown", n, f"{n.rel}: repo '{repo}' is not in {VAULT_JSON}, which lists {known or 'no repo'}")
+        return
+    want, have = repo_address(v.repos[repo]), repo_address(prop(n, "pr"))
+    if want and have and want != have:
+        f.add("change-pr-repo", n, f"{n.rel}: its pull request is in {have}, but its repo '{repo}' is {want}; correct 'pr' or 'repo'")
+
+
+def lint_note_projects(n: Note, v: Vault, f: Findings) -> None:
+    """From 2.14.0 a rule, a design, or a decision may name the projects it covers."""
+    known = {p.name for p in v.projects if p.name}
+    for name in as_list(n.fm.get("projects")):
+        if name not in known:
+            f.add("project-unknown", n, f"{n.rel}: project '{name}' is not in {VAULT_JSON}, which lists {', '.join(sorted(known)) or 'no project'}")
+
+
+def lint_projects(v: Vault, config: dict, f: Findings) -> None:
+    """The project list in the settings (schema section 9). A vault with no list has nothing to check here."""
+    if not has_project_list(config):
+        return
+    for key in (k for k in PROJECT_KEYS if k in config):
+        f.add("project-old-key", None, f"{VAULT_JSON}: '{key}' at the top is ignored, because the vault has a project list; move it into its project's entry")
+    if not v.projects:
+        f.add("project-settings", None, f"{VAULT_JSON}: 'projects' names no project; list at least one, or remove it")
+    seen_projects: set[str] = set()
+    owner: dict[str, str] = {}
+    label: dict[str, str] = {}  # address -> the first name it was listed under
+    for p in v.projects:
+        faults = list(p.faults)
+        if p.name and p.name in seen_projects:
+            faults.append(f"two projects are named '{p.name}'")
+        seen_projects.add(p.name)
+        for repo in p.repos:
+            if repo in owner:
+                faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
+            owner.setdefault(repo, p.name)
+            address = repo_address(p.repos[repo])
+            if address and label.setdefault(address, repo) != repo:
+                faults.append(f"'{repo}' and '{label[address]}' are the same repo, {address}; list it once, in one project")
+        for fault in faults:
+            f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
+        if not p.charter:
+            f.add("project-charter", None, f"{VAULT_JSON}: project '{p.name}' names no charter; name its charter note")
+        elif v.resolve(p.charter) is None:
+            f.add("project-charter", None, f"{VAULT_JSON}: the charter of project '{p.name}', [[{p.charter}]], was not found")
+
+
 def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
     f = Findings()
     f.errs.extend(f"duplicate note name: {d} (wikilinks become ambiguous)" for d in v.dupes)
@@ -1393,6 +1576,7 @@ def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
             lint_work_links(n, v, children, f)
         if n.type == "change":
             lint_change(n, v, tasks, f)
+            lint_repo(n, v, f)
         elif n.type == "epic":
             lint_epic(n, v, members, f)
         elif n.type == "task":
@@ -1406,12 +1590,14 @@ def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
         lint_type(n, v, f)
         lint_status_and_summary(n, v, f)
         lint_properties(n, v, f)
+        lint_note_projects(n, v, f)
         if n.type == "part" and not n.rels["parent"]:
             f.add("part-parent", n, f"{n.rel}: part has no parent")
         lint_links(n, v, f)
         lint_tags(n, areas, f)
         lint_body(n, avoid, patterns, f)
         lint_names(n, f)
+    lint_projects(v, config, f)
     lint_managed(v, config, f.warns)
     errs, warns = f.errs, f.warns
     print("".join(f"ERROR {e}\n" for e in errs) + "".join(f"WARN  {w}\n" for w in warns), end="")
@@ -1591,6 +1777,12 @@ MIGRATIONS = [
     ("2.12.0", "change", add_if_missing("order")),
     ("2.12.0", "change", add_if_missing("epic")),
     ("2.12.0", "design", add_section("Work", "The changes that name this design in `parent`, grouped by epic. This table is live; nobody edits it.\n\n![[design-work.base]]")),
+    ("2.14.0", "change", add_if_missing("repo")),
+    ("2.14.0", "task", add_if_missing("built_with")),
+    ("2.14.0", "requirement", add_if_missing("projects", "[]")),
+    ("2.14.0", "principle", add_if_missing("projects", "[]")),
+    ("2.14.0", "design", add_if_missing("projects", "[]")),
+    ("2.14.0", "decision", add_if_missing("projects", "[]")),
 ]
 
 
@@ -1751,6 +1943,11 @@ def type_move(n: Note) -> tuple[dict, str, bool] | None:
     return None
 
 
+def missing_repo(n: Note, v: Vault) -> str:
+    """The repo to write on a change that names none: the vault's only one. With several, a person chooses."""
+    return next(iter(v.repos)) if n.type == "change" and not prop(n, "repo") and len(v.repos) == 1 else ""
+
+
 def migrate_moves(v: Vault, a: argparse.Namespace, managed: set[str]) -> set[str]:
     """Move each note of a moved type into its folder. Returns the names it handled."""
     tag = "[DRY] would " if a.dry_run else ""
@@ -1774,8 +1971,11 @@ def migrate_moves(v: Vault, a: argparse.Namespace, managed: set[str]) -> set[str
             text = set_property(text, "schema", f'"{UNSTAMPED_VERSION}"')
         if not finished:
             text = set_property(change_from_request(n, text), "schema", f'"{TEMPLATE_VERSION[n.type]}"')
+        repo = missing_repo(n, v)
+        if repo:
+            text = set_property(text, "repo", f'"{repo}"')
         kept = f"keeps its text and its {n.schema or UNSTAMPED_VERSION} stamp" if finished else f"rewritten, stamped {TEMPLATE_VERSION[n.type]}"
-        print(f"{tag}{'move':7} {n.rel} -> {rel}: {n.status} -> {status}, {kept}")
+        print(f"{tag}{'move':7} {n.rel} -> {rel}: {n.status} -> {status}, {kept}" + (f", repo {repo}" if repo else ""))
         if not a.dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(("\ufeff" if bom else "").encode("utf-8") + text.replace("\n", newline).encode("utf-8"))
@@ -1798,7 +1998,8 @@ def cmd_migrate(v: Vault, a: argparse.Namespace) -> int:
     for n in v.notes:
         plan = None if n.rel in managed or n.name in handled else migration_plan(n)
         before = kept_order.get(n.name)  # the task before it, when its change was planned in order
-        if plan is None and before is None:
+        repo = "" if n.rel in managed or n.name in handled else missing_repo(n, v)
+        if plan is None and before is None and not repo:
             continue
         want, steps = plan or (n.schema, [])  # a task already at its template's version only gets its need
         raw = n.path.read_bytes()
@@ -1808,12 +2009,15 @@ def cmd_migrate(v: Vault, a: argparse.Namespace) -> int:
             text = step(n, text)
         if before is not None:
             text = set_property(text, "depends_on", f'["[[{before.name}]]"]')
-        if want:
+        if repo:  # a finished change gets this one property too, and keeps its stamp
+            text = set_property(text, "repo", f'"{repo}"')
+        if want and plan is not None:
             text = set_property(text, "schema", f'"{want}"')
         # Keep the note's own line endings and BOM: a note made on Windows must not become a whole-file diff.
         data = ("\ufeff" if bom else "").encode("utf-8") + text.replace("\n", newline).encode("utf-8")
-        done = ", ".join([step.__doc__ for step in steps] + ([f"needs {task_label(before)}, the task before it"] if before is not None else []))
-        print(f"{tag}{'migrate':7} {n.rel}: {n.schema or 'no stamp'} -> {want}" + (f" ({done})" if done else ""))
+        done = ", ".join([step.__doc__ for step in steps] + ([f"needs {task_label(before)}, the task before it"] if before is not None else []) + ([f"repo is {repo}"] if repo else []))
+        stamp = f"{n.schema or 'no stamp'} -> {want}" if plan is not None or before is not None else f"keeps {n.schema or 'no stamp'}"
+        print(f"{tag}{'migrate':7} {n.rel}: {stamp}" + (f" ({done})" if done else ""))
         count += 1
         if not a.dry_run:
             n.path.write_bytes(data)
