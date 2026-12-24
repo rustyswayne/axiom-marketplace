@@ -46,6 +46,23 @@ Only after the check succeeds, read the one reference that matches the first lin
 - Check before creating, with a pattern anchored at the start of the branch name. Do not search for the story ID as a substring: story `1234` would match `51234-fix-login` and `12345-cost-pipeline`. Run the branch lookup in the provider reference
 - Check out only a branch the listing shows. If the same branch appears locally and on `origin`, use the local one
 
+## The right repo comes first
+
+A design vault can serve several repos, and a change is built in one of them. When the branch is for a change (`type: change` in the vault that `.teamwork/project.json` names), run this from the working folder before you create or check out anything. `<vault>` is the folder in the environment variable `DESIGN_DOCS_VAULT`, or in the one that `vault.setting` names.
+
+```bash
+uv run "<vault>/_meta/scripts/vault.py" "<vault>" repo <change>
+```
+
+| Result | Do |
+|---|---|
+| Exit 0 | Go on |
+| Exit 4 | Stop, and make no branch. Say which repo the message names, and offer to go on in a clone of it |
+| Exit 3 | Stop, and make no branch. This folder is not one of the vault's repos. Ask which is right, or offer to add this one through `axiom-design:vault-init` |
+| `invalid choice: 'repo'` | The vault's script is older. Compare the change's `repo` with this folder's `origin` yourself, and offer `axiom-design:vault-update` |
+
+Never change the `repo` of a change to get past this. The person decides where it is built.
+
 ## The work item comes first
 
 Make no branch for a design vault's change until the change has its work item. When the branch is for a change (`type: change` in the vault that `.teamwork/project.json` names), read the change's `ado` before you create it:

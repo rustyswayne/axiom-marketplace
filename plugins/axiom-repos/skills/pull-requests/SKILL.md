@@ -57,6 +57,14 @@ git fetch origin {target-branch}
 
 ### 1. Push Branch
 
+When the work is a change in a design vault, first check that this is the change's repo. Find the change as step 2 describes, and run this from the working folder. `<vault>` is the folder in the environment variable `DESIGN_DOCS_VAULT`, or in the one that `vault.setting` names.
+
+```bash
+uv run "<vault>/_meta/scripts/vault.py" "<vault>" repo <change>
+```
+
+Exit 0: go on. Exit 4 or 3: push nothing and open no PR. Say which repo the message names, and ask. If the command does not know `repo`, the vault's script is older: compare the change's `repo` with this folder's `origin` yourself.
+
 ```bash
 git push -u origin {branch-name}
 ```
