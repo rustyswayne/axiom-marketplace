@@ -84,6 +84,14 @@ Each has one right answer. Show the change in your report.
 | `its epic [[...]] is under [[...]], but the change is under [[...]]` | Which design the change belongs to. Move it to an epic of that design, or empty `epic`; a second goal may be a second design |
 | `shares order N with ... under [[...]]` | Which change keeps the number. A closed change keeps its own, so the open one takes the next free number, and its tasks' short names follow |
 | `a release note sits in its change's folder` | Move the release note into its change's folder in `55-changes/`. Moving a note keeps its links |
+| `names no repo` | The repo the change merges in, from the names the message lists. Ask; never guess |
+| `repo '...' is not in _meta/vault.json` | The name as the settings spell it. A new repo is added to its project's `repos` by the engineer |
+| `its pull request is in ..., but its repo '...' is ...` | Which one is wrong: the address in `pr`, or the change's `repo` |
+| `project '...' is not in _meta/vault.json` | The project meant, or an empty `projects`, which covers every project |
+| `the charter of project '...' ... was not found`, `names no charter` | The charter note's name in that project's `charter`. With no charter yet, one to write |
+| `'...' at the top is ignored` | Move the setting into its project's entry, then remove it from the top. Say so first when it is `allowSelfApproval: true`: it applies to no project until it is moved |
+| Another `_meta/vault.json:` error on `projects` | What the message names: a missing or repeated name, or a repo that two projects list |
+| `answer(s) to check` | Show each answer beside its History or log row. Remove a marker only when the person says they checked it. It is not an open comment, so do not send it to the review pass |
 
 **Rules have a start.** Each rule names the schema version that added it, and checks only notes stamped at or after it. A finished note keeps the stamp it finished under, so a newer rule never flags it. Do not restamp a finished note to make a finding appear or go away.
 
