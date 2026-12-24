@@ -56,7 +56,7 @@ In the draft (Step 6), show the issue type, labels, assignee, and parent with th
 
 2. Write the title to one temporary file, with no line break at the end, and the body to another. Put both outside the repository. Delete them when the write is done.
 
-3. Create the issue. Leave out `type`, `labels[]`, or `assignees[]` when there is none, and repeat `labels[]` for each label:
+3. Note the current UTC time, then create the issue. Leave out `type`, `labels[]`, or `assignees[]` when there is none, and repeat `labels[]` for each label:
 
    ```bash
    gh api --hostname github.com --method POST repos/<owner>/<repo>/issues -F title=@<title-file> -F body=@<body-file> -f type=<type> -f "labels[]=<label>" -f "assignees[]=<login>" --jq "{number, id, url: .html_url, type: .type.name, labels: [.labels[].name], assignees: [.assignees[].login]}"
@@ -67,10 +67,11 @@ In the draft (Step 6), show the issue type, labels, assignee, and parent with th
 5. **No clear answer** (a timeout, a network error, or a 5xx). The issue may exist. A new issue can take a moment to show in lists, so wait, then look:
 
    ```bash
-   gh api --hostname github.com "repos/<owner>/<repo>/issues?state=all&sort=created&per_page=10" --jq ".[] | [.number, .title, .html_url]"
+   gh api --hostname github.com "repos/<owner>/<repo>/issues?state=all&sort=created&per_page=30" --jq ".[] | select(.pull_request | not) | {number, id, title, author: .user.login, created_at, url: .html_url}"
+   gh api --hostname github.com user --jq .login
    ```
 
-   If it is there, carry on with it. If it is not, tell the user and ask before creating again.
+   It is your issue only when the title matches the draft, the author is the signed-in login, and `created_at` is not before the time you noted. Then carry on with it. If no issue matches all three, or more than one does, tell the user what you found and ask before creating again.
 
 6. **Compare the result with the draft.** GitHub drops a type, label, or assignee without an error when the account lacks the permission to set it. Name anything that is missing.
 
@@ -92,7 +93,13 @@ gh api --hostname github.com --paginate repos/<owner>/<repo>/issues/<parent>/sub
 
 **Parent and children together** (a PRD or an epic): create the parent first, read its `number`, then create and link each child.
 
-**An epic from a design vault:** create it with the `epic` template, and put its issue number in the epic note's `ado`. A change's story created after that is linked to it as above, and so is a story that already exists.
+**An epic from a design vault:** create it with the `epic` template, and put its issue number in the epic note's `ado`. A change's story created after that is linked to it as above, and so is a story that already exists. For that one, read its `id` first:
+
+```bash
+gh api --hostname github.com repos/<owner>/<repo>/issues/<number> --jq "{number, id, url: .html_url}"
+```
+
+A URL that contains `/pull/` is a pull request, so ask for the issue. Do not take the `id` from `gh issue view --json id`: that is a node ID, and the link call refuses it.
 
 ## Update an Existing Issue (Step 8)
 
@@ -102,12 +109,23 @@ Read the issue first:
 gh issue view <number> -R github.com/<owner>/<repo> --json number,title,body,labels,assignees,url
 ```
 
-A new body replaces the whole body. Start from the current one, change only the sections that need it, and keep the rest. Show the change and get approval. Then send only what changes:
+If the URL contains `/pull/`, the number is a pull request. Stop and ask for the issue number; the commands below would change the pull request.
+
+A new body replaces the whole body. Start from the current one, change only the sections that need it, and keep the rest.
+
+Before any write, resolve a new assignee and match new labels as in Step 4. For each label that does not exist, ask as in Step 7, and create it only after the user agrees. A missing label makes `gh issue edit` fail after the body has already changed.
+
+Show the change, including each label and assignee to add or remove, and get approval. Then send only what changes. Leave out each option that does not apply:
 
 ```bash
-gh api --hostname github.com --method PATCH repos/<owner>/<repo>/issues/<number> -F title=@<title-file> -F body=@<body-file> --jq .html_url
-gh issue edit <number> -R github.com/<owner>/<repo> --add-label "<label>" --add-assignee <login>
+gh api --hostname github.com --method PATCH repos/<owner>/<repo>/issues/<number> -F title=@<title-file> -F body=@<body-file> -f type=<type> --jq .html_url
+gh issue edit <number> -R github.com/<owner>/<repo> --add-label "<label>" --remove-label "<old-label>" --add-assignee <login> --remove-assignee <old-login>
 ```
+
+- **Reassigning** replaces the assignee: add the new login and remove the old one. When the issue has more than one assignee, ask which to remove.
+- **Labels:** remove one only when the user asks.
+- **Type:** if the type does not exist, a 422 names the field `type` and the whole PATCH is refused. Send it again without `type`, and tell the user the type did not change.
+- **A failed second command:** the title and body are already saved. Say so, and retry only that command.
 
 ## Verify and Surface the Result (Step 9)
 
