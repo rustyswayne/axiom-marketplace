@@ -12,6 +12,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
+  uv run vault.py <vault> comments <note> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
   uv run vault.py <vault> lint
   uv run vault.py <vault> stale  [--today YYYY-MM-DD]
@@ -42,6 +43,9 @@ copy of this script, not from the copy inside a vault.
 
 ``repo`` names the repo and the project of the working folder, from its ``origin``. Given a change, it also
 checks that the change is built there. It runs the same from the copy inside a vault.
+
+``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
+is recorded. It writes nothing.
 
 Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run,
 3 = ``repo`` found no match in the settings, 4 = the change belongs to another repo.
@@ -162,6 +166,7 @@ DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}")
 STATUS_LINE = re.compile(r"^\*\*Status:\*\*", re.M)
 REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # a reviewer's comment, or the marker of an answer
 ANSWER_MARKER = re.compile(r"%%\s*ANSWERED\b")  # its comment is answered; a person has not checked the answer yet
+COMMENT_KINDS = ("QUESTION", "REVIEW", "CODE", "PROMPT")  # a comment with no kind, or an old one, is a REVIEW
 HISTORY = re.compile(r"^## History[ \t]*\n.*?(?=^## |\Z)", re.S | re.M)  # one row per answered comment
 NO_COMMENT_TYPES = {"log", "inbox"}  # a log row quotes a comment; an inbox note keeps raw words
 
@@ -1210,6 +1215,82 @@ def cmd_close(v: Vault, a: argparse.Namespace) -> int:
     if a.release:
         return close_release(v, change, a.today or dt.date.today().isoformat())
     return close_check(v, change)
+
+
+# ---- review: comments and status, in every type of note --------------------------
+def masked(body: str) -> str:
+    """``body`` with its code blanked out, so that each character keeps its place."""
+    blank = re.compile(r"[^\n]")
+    return INLINE_CODE.sub(lambda m: " " * len(m[0]), FENCE.sub(lambda m: blank.sub(" ", m[0]), body))
+
+
+def review_record(n: Note, v: Vault) -> dict[str, str]:
+    """Where a review of ``n`` is recorded: a design's log, a decision's own Decision log, or the History section."""
+    parent = next((p for p in (v.resolve(t) for t in n.rels["parent"]) if p is not None), None)
+    hub = n if n.type == "design" else parent if n.type == "part" and parent is not None and parent.type == "design" else None
+    if hub is not None:
+        log = next((x for x in v.notes if x.type == "log" and (x.name == f"{hub.name}.log" or v.resolve(" ".join(x.rels["parent"])) is hub)), None)
+        return {"note": log.name if log else f"{hub.name}.log", "section": "", "next": next_row(log.body if log else "", "R")}
+    if n.type == "decision" and re.search(r"^## Decision log\s*$", n.body, re.M):
+        return {"note": n.name, "section": "Decision log", "next": ""}  # it keeps the columns it has
+    return {"note": n.name, "section": "History", "next": next_row(section(n, "History"), "H")}
+
+
+def next_row(text: str, letter: str) -> str:
+    used = [int(m) for m in re.findall(rf"^\|\s*{letter}(\d+)\s*\|", text, re.M)]
+    return f"{letter}{max(used, default=0) + 1:02}"
+
+
+def read_comments(n: Note, v: Vault) -> dict:
+    """The open comments of ``n`` and its answers to check, each with its section and line."""
+    data = n.path.read_bytes()
+    text = data.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    body = parse_frontmatter(text)[1]
+    above = text[: len(text) - len(body)].count("\n")
+    prose = masked(body)
+    comments, answers = [], []
+    for m in REVIEW_COMMENT.finditer(prose) if n.type not in NO_COMMENT_TYPES else ():
+        headings = re.findall(r"^#{2,6} +(.+?)\s*$", prose[: m.start()], re.M)
+        place = {"section": headings[-1] if headings else "", "line": above + body.count("\n", 0, m.start()) + 1}
+        words = body[m.start() + 2 : m.end() - 2].strip()  # from the note itself: a comment can quote code
+        if ANSWER_MARKER.match(m[0]):
+            answers.append({"record": words.removeprefix("ANSWERED").lstrip(": "), **place})
+            continue
+        named = re.match(rf"({'|'.join(COMMENT_KINDS)})\b:?\s*", words)
+        comments.append({"kind": named[1] if named else "REVIEW", "text": " ".join(words[named.end() if named else 0 :].split()), **place})
+    return {
+        "note": n.name, "path": n.rel, "type": n.type, "status": n.status, "version": file_hash(data),
+        "managed": n.rel in managed_paths(v), "unclosed": n.type not in NO_COMMENT_TYPES and prose.count("%%") % 2 == 1,
+        "record": review_record(n, v), "comments": comments, "answers": answers,
+    }
+
+
+def cmd_comments(v: Vault, a: argparse.Namespace) -> int:
+    n = v.resolve(a.note)
+    if n is None:
+        print(f"not found: {a.note}", file=sys.stderr)
+        return 2
+    if n.type in NO_COMMENT_TYPES:
+        print(f"error: {n.rel} is of type '{n.type}', where a %% comment is only text. There is nothing to answer.", file=sys.stderr)
+        return 2
+    found = read_comments(n, v)
+    if a.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+        return 0
+    record = found["record"]
+    print(f"{n.name}: {n.type}, {n.status}. {len(found['comments'])} open comment(s), {len(found['answers'])} answer(s) to check. Version {found['version']}.")
+    if found["managed"]:
+        print("managed: the plugin owns this file, and the next update replaces it. Answer nothing here.")
+    else:
+        where = f"[[{record['note']}]]" + (f", section {record['section']}" if record["section"] else "")
+        print(f"record: {where}" + (f", next {record['next']}" if record["next"] else ""))
+    if found["unclosed"]:
+        print("unclosed: a %% has no partner, so the comments below may be cut wrong. Fix it first.")
+    for c in found["comments"]:
+        print(f"comment | line {c['line']} | {c['section'] or '-'} | {c['kind']} | {c['text']}")
+    for c in found["answers"]:
+        print(f"answer | line {c['line']} | {c['section'] or '-'} | {c['record'] or '-'}")
+    return 0
 
 
 def named_notes(v: Vault, names: list[str]) -> list[Note] | None:
@@ -2311,6 +2392,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
     s.add_argument("change", nargs="?", help="a change that must belong to this repo")
     s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
+    s = sub.add_parser("comments", help="a note's open comments and answers to check, and where they are recorded; writes nothing")
+    s.add_argument("note")
+    s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
     s = sub.add_parser("add-project", help="add a project to the vault's settings; changes no note")
     s.add_argument("--name", required=True, help="the project's name: lowercase words joined with hyphens")
     s.add_argument("--charter", help="the name of its charter note (default: {name}-charter)")
@@ -2339,7 +2423,8 @@ def main(argv: list[str] | None = None) -> int:
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
             "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
-            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo}[a.cmd](v, a)
+            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo,
+            "comments": cmd_comments}[a.cmd](v, a)
 
 
 if __name__ == "__main__":

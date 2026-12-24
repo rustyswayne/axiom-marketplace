@@ -1991,6 +1991,98 @@ class AnswersAndHistory(TempVault):
         self.assertTrue(any("(budget 200)" in line for line in self.findings()))
 
 
+class ReviewVault(TempVault):
+    """Helpers for a vault whose notes are under review."""
+
+    FOLDERS = {name: folder for name, folder in vault.TYPE_FOLDER.items() if name not in {"design", "part", "log"}}
+
+    def of_type(self, kind: str, name: str, body: str = "Body.\n", status: str = "proposed", **props: object) -> Path:
+        extra = "".join(f"\n{k}: {v}" for k, v in {"owner": "Alex Kim", **props}.items())
+        return note(self.root, f"{self.FOLDERS[kind]}/{name}.md", f"type: {kind}\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10{extra}", body)
+
+    def big_design(self, body: str = "Body.\n", rows: str = "", **props: str) -> None:
+        head = "status: proposed\nsummary: S.\ncreated: 2026-12-10\nowner: Alex Kim"
+        note(self.root, "50-designs/board/board.md", f"type: design\n{head}", body)
+        note(self.root, "50-designs/board/board.rows.md", f'type: part\n{head}\nparent: "[[board]]"', body)
+        note(self.root, "50-designs/board/board.log.md", 'type: log\nparent: "[[board]]"', f"# Log\n\n| ID | Date | Change | Why | Who |\n|---|---|---|---|---|\n{rows}")
+
+    def json_of(self, *argv: str) -> dict:
+        return json.loads(run(self.root, *argv, "--json")[1])
+
+
+class CommentsCommand(ReviewVault):
+    """``comments``: what is open in one note, and where the answer is recorded."""
+
+    BODY = "# A\n\n## Need\nText. %% QUESTION: Why `%%` here? %%\n\n### Detail\n%% make it\nshorter %%\n\n```text\n%% REVIEW: in code %%\n```\n\nDone. %% ANSWERED: H02 %%\n"
+
+    def test_it_lists_each_comment_and_answer_with_its_place(self):
+        path = self.of_type("requirement", "REQ-001-fast", self.BODY)
+        found = self.json_of("comments", "REQ-001-fast")
+        lines = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual([(c["kind"], c["text"], c["section"]) for c in found["comments"]], [("QUESTION", "Why `%%` here?", "Need"), ("REVIEW", "make it shorter", "Detail")])
+        self.assertEqual([(c["record"], c["section"]) for c in found["answers"]], [("H02", "Detail")])
+        for c, words in zip([*found["comments"], *found["answers"]], ("QUESTION", "make it", "ANSWERED")):
+            self.assertIn(words, lines[c["line"] - 1])
+        out = run(self.root, "comments", "REQ-001-fast")[1]
+        self.assertIn("2 open comment(s), 1 answer(s) to check", out)
+        self.assertIn("record: [[REQ-001-fast]], section History, next H01", out)
+
+    def test_lint_counts_the_same_comments_in_each_type(self):
+        for kind in ("requirement", "principle", "term", "risk", "research", "runbook", "project"):
+            with self.subTest(kind=kind):
+                self.of_type(kind, f"a-{kind}", self.BODY)
+                found = self.json_of("comments", f"a-{kind}")
+                text = "\n".join(self.lint()[1])
+                self.assertIn(f"a-{kind}.md: {len(found['comments'])} unprocessed review comment(s)", text)
+                self.assertIn(f"a-{kind}.md: {len(found['answers'])} answer(s) to check", text)
+
+    def test_an_old_kind_is_a_review_that_keeps_its_word(self):
+        self.of_type("term", "lot", "%% ACCEPT %%\n\n%% DECISION: use lots %%\n")
+        self.assertEqual([(c["kind"], c["text"]) for c in self.json_of("comments", "lot")["comments"]], [("REVIEW", "ACCEPT"), ("REVIEW", "DECISION: use lots")])
+
+    def test_a_design_and_its_part_use_the_log(self):
+        self.big_design(rows="| R09 | 2026-12-10 | A | B | C |\n| R10 | 2026-12-10 | A | B | C |\n")
+        for name in ("board", "board.rows"):
+            self.assertEqual(self.json_of("comments", name)["record"], {"note": "board.log", "section": "", "next": "R11"})
+
+    def test_history_and_a_decision_log_are_found(self):
+        self.of_type("term", "lot", "Text.\n\n## History\n\n| ID | Date | Change | Why | Who |\n|---|---|---|---|---|\n| H03 | d | c | w | A |\n")
+        self.assertEqual(self.json_of("comments", "lot")["record"], {"note": "lot", "section": "History", "next": "H04"})
+        self.of_type("decision", "ADR-001-a", "Text.\n\n## Decision log\n\n| Date | Change | Who |\n|---|---|---|\n")
+        self.assertEqual(self.json_of("comments", "ADR-001-a")["record"]["section"], "Decision log")
+        self.of_type("decision", "ADR-002-b")
+        self.assertEqual(self.json_of("comments", "ADR-002-b")["record"]["section"], "History")
+
+    def test_a_shared_term_is_managed(self):
+        path = next((self.root / "20-lexicon" / "universal").glob("*.md"))
+        path.write_text(path.read_text(encoding="utf-8") + "\n%% QUESTION: Why? %%\n", encoding="utf-8")
+        self.assertTrue(self.json_of("comments", path.stem)["managed"])
+        self.assertIn("Answer nothing here", run(self.root, "comments", path.stem)[1])
+
+    def test_the_version_changes_when_someone_saves_the_note(self):
+        path = self.of_type("term", "lot")
+        before = self.json_of("comments", "lot")["version"]
+        self.assertEqual(self.json_of("comments", "lot")["version"], before)
+        path.write_text(path.read_text(encoding="utf-8") + "\nMore.\n", encoding="utf-8")
+        self.assertNotEqual(self.json_of("comments", "lot")["version"], before)
+
+    def test_windows_line_ends_give_the_same_lines(self):
+        path = self.of_type("term", "lot", self.BODY)
+        before = self.json_of("comments", "lot")
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        after = self.json_of("comments", "lot")
+        self.assertEqual((after["comments"], after["answers"]), (before["comments"], before["answers"]))
+
+    def test_an_unclosed_comment_is_said(self):
+        self.of_type("term", "lot", "%% QUESTION: Why?\n\nText.\n")
+        self.assertIn("unclosed:", run(self.root, "comments", "lot")[1])
+
+    def test_it_refuses_a_log_and_an_unknown_note(self):
+        self.big_design()
+        self.assertEqual(run(self.root, "comments", "board.log")[0], 2)
+        self.assertEqual(run(self.root, "comments", "nothing")[0], 2)
+
+
 class ProjectVault(ClosedVault):
     """Helpers for a vault with a project list in its settings."""
 
