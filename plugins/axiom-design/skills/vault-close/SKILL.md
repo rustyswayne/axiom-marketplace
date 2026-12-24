@@ -63,7 +63,7 @@ Touch only the notes the change names, the change, its epic's status, and the re
 
 ### Project-authorized self-approval
 
-Read `allowSelfApproval` in the current vault's `_meta/vault.json`. Only the Boolean `true` permits a change author to approve their own change. The setting defaults to `false`. With self-approval off, wait for an independent approver before closing. When an opted-in author explicitly approves the change, record their name in `approved_by` and cite the approval in the note. For a code change, verify the PR merge separately. A merge or a request to close a change alone does not establish approval. GitHub and Azure DevOps continue to enforce their own PR rules.
+Read `allowSelfApproval` in the current vault's `_meta/vault.json`. When the file has a `projects` list, use the entry of the project whose `repos` holds the change's `repo`; the setting at the top and the other projects' settings do not apply. A change with no `repo` uses the only project when there is one. When no project holds the repo, self-approval is off. Only the Boolean `true` permits a change author to approve their own change. The setting defaults to `false`. With self-approval off, wait for an independent approver before closing. When an opted-in author explicitly approves the change, record their name in `approved_by` and cite the approval in the note. For a code change, verify the PR merge separately. A merge or a request to close a change alone does not establish approval. GitHub and Azure DevOps continue to enforce their own PR rules.
 
 ## 4. When the merged code differs from the draft
 

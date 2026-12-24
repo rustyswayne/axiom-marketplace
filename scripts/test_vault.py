@@ -1399,8 +1399,15 @@ class WorkViews(TempVault):
         text = self.view("work.base")
         order = re.search(r"groupOrder:\n((?:\s+- .*\n)+)", text).group(1)
         self.assertNotIn("closed", order)
-        for tab in ("name: Board", "name: In review", "name: Blocked"):
+        for tab in ("name: Board", "name: By repo", "name: In review", "name: Blocked"):
             self.assertIn(tab, text)
+
+    def test_every_tab_that_home_embeds_exists(self):
+        home = (ASSETS / "seed" / "home.md").read_text(encoding="utf-8")
+        tabs = re.findall(r"!\[\[([\w-]+\.base)#([^\]]+)\]\]", home)
+        self.assertTrue(tabs)
+        for view, tab in tabs:
+            self.assertIn(f"name: {tab}\n", self.view(view))
 
     def test_the_design_and_epic_templates_embed_their_views(self):
         templates = ASSETS / "managed" / "_meta" / "templates"

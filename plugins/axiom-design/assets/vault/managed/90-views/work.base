@@ -17,6 +17,8 @@ properties:
     displayName: Done
   tasks_total:
     displayName: Tasks
+  repo:
+    displayName: Repo
   pr:
     displayName: PR
 views:
@@ -40,6 +42,26 @@ views:
       - epic
       - tasks_done
       - tasks_total
+    sort:
+      - property: order
+        direction: ASC
+  - type: table
+    name: By repo
+    filters:
+      and:
+        - status != "closed"
+        - status != "dropped"
+    groupBy:
+      property: repo
+      direction: ASC
+    order:
+      - formula.handle
+      - file.name
+      - status
+      - parent
+      - tasks_done
+      - tasks_total
+      - summary
     sort:
       - property: order
         direction: ASC
