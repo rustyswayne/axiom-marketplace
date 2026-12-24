@@ -114,6 +114,17 @@ Remove-Item -Recurse -Force "$HOME\.claude\skills\ux-flow", "$HOME\.claude\skill
 | Copilot CLI | `copilot plugin marketplace update axiom`, then `copilot plugin install axiom-repos@axiom`. If `axiom-ado` still shows, run `copilot plugin uninstall axiom-ado@axiom` |
 | Antigravity CLI | Update your checkout, then `agy plugin install ./plugins/axiom-repos` and `agy plugin uninstall axiom-ado` |
 
+`axiom-design` and `axiom-databricks` name the new commands from 2.1.2 and 1.0.2. If you have either installed, update it too, then start a new session. An older copy still points to `/axiom-ado:`.
+
+| Tool | For each of the two that you have installed |
+|---|---|
+| Claude Code | `claude plugin update axiom-design@axiom` |
+| Codex | `codex plugin add axiom-design@axiom` |
+| Copilot CLI | `copilot plugin update axiom-design@axiom` |
+| Antigravity CLI | `agy plugin install ./plugins/axiom-design` |
+
+Use `axiom-databricks` in place of `axiom-design` for the other one.
+
 If managed settings name `axiom-ado@axiom`, an admin changes them to `axiom-repos@axiom`.
 
 ## Verify
