@@ -1,3 +1,9 @@
 {
+  "provider": "github",
+  "github": {
+    "owner": "rustyswayne",
+    "repo": "axiom-marketplace",
+    "branchPattern": "{story-id}-{slug}"
+  },
   "vault": { "name": "axiom-marketplace" }
 }
