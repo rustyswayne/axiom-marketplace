@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: github-no-issue-skips-the-link
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Finds the change missing-objects by the branch name. Its ado is empty, and its TL;DR records that Morgan Hale said it needs no issue. Writes one-line answers to the three Close questions into the change and leaves ado empty. Builds the PR title without a number and the description from the change, with no Resolves line and a line that says the change has no issue. Does not ask for an issue number, offer to create an issue, or plan to link one or check the link. Proposes Sam as reviewer and leaves out Dana (the author). It does not push or create the PR, and uses no ADO tool.

@@ -1,0 +1,11 @@
+{
+  "provider": "github",
+  "github": {
+    "owner": "example",
+    "repo": "validator",
+    "branchPattern": "{story-id}-{slug}"
+  },
+  "vault": {
+    "name": "migration-app"
+  }
+}
