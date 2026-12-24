@@ -82,7 +82,12 @@
     "epic-status": {"level": "warning", "since": "2.12.0"},
     "project-old-key": {"level": "warning", "since": "2.14.0"},
     "project-settings": {"level": "error", "since": "2.14.0"},
-    "project-charter": {"level": "error", "since": "2.14.0"}
+    "project-charter": {"level": "error", "since": "2.14.0"},
+    "project-unknown": {"level": "error", "since": "2.14.0"},
+    "change-repo": {"level": "error", "since": "2.14.0"},
+    "close-repo": {"level": "warning", "since": "2.14.0"},
+    "change-repo-unknown": {"level": "error", "since": "2.14.0"},
+    "change-pr-repo": {"level": "error", "since": "2.14.0"}
   },
   "types": {
     "inbox": {"folder": "00-inbox", "required": ["type"]},

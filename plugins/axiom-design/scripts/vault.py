@@ -51,6 +51,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
+from urllib.parse import unquote
 
 # ---- schema (read from _meta/schema.json; _meta/schema.md is the page a person reads) ----
 SCHEMA_FILE = "schema.json"
@@ -300,6 +301,11 @@ class Vault:
         owners = [p for p in self.projects if name in p.repos]
         return owners[0] if len(owners) == 1 else None  # two owners is a settings error: neither one's opt-in counts
 
+    @cached_property
+    def repos(self) -> dict[str, str]:
+        """Repo name -> its address, for every project."""
+        return {name: url for p in self.projects for name, url in p.repos.items()}
+
 
 # ---- projects (schema section 9) ------------------------------------------------
 PROJECT_KEYS = ("repo", "ado", "allowSelfApproval")  # they move from the top of vault.json into each entry of the list
@@ -321,6 +327,32 @@ class Project:
 def repo_name(url: str) -> str:
     """The name of the repo at ``url``: the last part of its path, without ``.git``."""
     return re.split(r"[/:]", url.strip().rstrip("/"))[-1].removesuffix(".git")
+
+
+WEB_ADDRESS = re.compile(r"(?:[a-z]+://)?(?:[^/@]+@)?([\w-]+(?:\.[\w-]+)+)(?::\d+(?=/))?[:/]+([^?#]+)")
+PULL_REQUEST_PATH = re.compile(r"/(?:pull|pullrequest|-/merge_requests)/\d+.*$")
+
+
+def repo_address(url: str) -> str:
+    """The repo that ``url`` is in, written one way for HTTPS, SSH, and a pull request; ``""`` when it is no address.
+
+    Azure DevOps has several forms of one address: ``dev.azure.com``, ``{org}.visualstudio.com``, and an SSH host for each.
+    """
+    m = WEB_ADDRESS.match(unquote(url.strip()).casefold())
+    if not m:
+        return ""
+    host, path = m.group(1).removeprefix("www."), PULL_REQUEST_PATH.sub("", m.group(2)).strip("/").removesuffix(".git")
+    parts = path.split("/")
+    if host in {"ssh.dev.azure.com", "vs-ssh.visualstudio.com"}:
+        return "/".join(["dev.azure.com", *parts[1:]])  # v3/{org}/{project}/{repo}
+    if host.endswith(".visualstudio.com"):
+        parts = [host.split(".")[0], *(p for p in parts if p != "defaultcollection")]
+        host = "dev.azure.com"
+    if host == "dev.azure.com" and "_git" in parts:
+        at = parts.index("_git")
+        repo = parts[at + 1:]
+        parts = parts[:at] + (repo if at > 1 else repo * 2)  # with no project in the address, it has the repo's name
+    return "/".join([host, *parts])
 
 
 def has_project_list(config: dict) -> bool:
@@ -1459,6 +1491,31 @@ def lint_managed(v: Vault, config: dict, warns: list[str]) -> None:
             warns.append(f"{rel}: managed file was edited by hand; vault-update will overwrite it")
 
 
+def lint_repo(n: Note, v: Vault, f: Findings) -> None:
+    """From 2.14.0 a change names the one repo it merges in, and its pull request is there."""
+    repo, known = prop(n, "repo"), ", ".join(sorted(v.repos))
+    if not repo:
+        if len(v.repos) > 1 and n.status in CHANGE_CLOSED:
+            f.add("close-repo", n, f"{n.rel}: names no repo; set 'repo' to the one it merged in ({known})")
+        elif len(v.repos) > 1 and n.status not in CLOSED:
+            f.add("change-repo", n, f"{n.rel}: names no repo, and this vault has {len(v.repos)}; set 'repo' to one of {known}")
+        return
+    if repo not in v.repos:
+        f.add("change-repo-unknown", n, f"{n.rel}: repo '{repo}' is not in {VAULT_JSON}, which lists {known or 'no repo'}")
+        return
+    want, have = repo_address(v.repos[repo]), repo_address(prop(n, "pr"))
+    if want and have and want != have:
+        f.add("change-pr-repo", n, f"{n.rel}: its pull request is in {have}, but its repo '{repo}' is {want}; correct 'pr' or 'repo'")
+
+
+def lint_note_projects(n: Note, v: Vault, f: Findings) -> None:
+    """From 2.14.0 a rule, a design, or a decision may name the projects it covers."""
+    known = {p.name for p in v.projects if p.name}
+    for name in as_list(n.fm.get("projects")):
+        if name not in known:
+            f.add("project-unknown", n, f"{n.rel}: project '{name}' is not in {VAULT_JSON}, which lists {', '.join(sorted(known)) or 'no project'}")
+
+
 def lint_projects(v: Vault, config: dict, f: Findings) -> None:
     """The project list in the settings (schema section 9). A vault with no list has nothing to check here."""
     if not has_project_list(config):
@@ -1500,6 +1557,7 @@ def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
             lint_work_links(n, v, children, f)
         if n.type == "change":
             lint_change(n, v, tasks, f)
+            lint_repo(n, v, f)
         elif n.type == "epic":
             lint_epic(n, v, members, f)
         elif n.type == "task":
@@ -1513,6 +1571,7 @@ def cmd_lint(v: Vault, a: argparse.Namespace | None) -> int:
         lint_type(n, v, f)
         lint_status_and_summary(n, v, f)
         lint_properties(n, v, f)
+        lint_note_projects(n, v, f)
         if n.type == "part" and not n.rels["parent"]:
             f.add("part-parent", n, f"{n.rel}: part has no parent")
         lint_links(n, v, f)
@@ -1865,6 +1924,11 @@ def type_move(n: Note) -> tuple[dict, str, bool] | None:
     return None
 
 
+def missing_repo(n: Note, v: Vault) -> str:
+    """The repo to write on a change that names none: the vault's only one. With several, a person chooses."""
+    return next(iter(v.repos)) if n.type == "change" and not prop(n, "repo") and len(v.repos) == 1 else ""
+
+
 def migrate_moves(v: Vault, a: argparse.Namespace, managed: set[str]) -> set[str]:
     """Move each note of a moved type into its folder. Returns the names it handled."""
     tag = "[DRY] would " if a.dry_run else ""
@@ -1888,8 +1952,11 @@ def migrate_moves(v: Vault, a: argparse.Namespace, managed: set[str]) -> set[str
             text = set_property(text, "schema", f'"{UNSTAMPED_VERSION}"')
         if not finished:
             text = set_property(change_from_request(n, text), "schema", f'"{TEMPLATE_VERSION[n.type]}"')
+        repo = missing_repo(n, v)
+        if repo:
+            text = set_property(text, "repo", f'"{repo}"')
         kept = f"keeps its text and its {n.schema or UNSTAMPED_VERSION} stamp" if finished else f"rewritten, stamped {TEMPLATE_VERSION[n.type]}"
-        print(f"{tag}{'move':7} {n.rel} -> {rel}: {n.status} -> {status}, {kept}")
+        print(f"{tag}{'move':7} {n.rel} -> {rel}: {n.status} -> {status}, {kept}" + (f", repo {repo}" if repo else ""))
         if not a.dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(("\ufeff" if bom else "").encode("utf-8") + text.replace("\n", newline).encode("utf-8"))
@@ -1912,7 +1979,8 @@ def cmd_migrate(v: Vault, a: argparse.Namespace) -> int:
     for n in v.notes:
         plan = None if n.rel in managed or n.name in handled else migration_plan(n)
         before = kept_order.get(n.name)  # the task before it, when its change was planned in order
-        if plan is None and before is None:
+        repo = "" if n.rel in managed or n.name in handled else missing_repo(n, v)
+        if plan is None and before is None and not repo:
             continue
         want, steps = plan or (n.schema, [])  # a task already at its template's version only gets its need
         raw = n.path.read_bytes()
@@ -1922,12 +1990,15 @@ def cmd_migrate(v: Vault, a: argparse.Namespace) -> int:
             text = step(n, text)
         if before is not None:
             text = set_property(text, "depends_on", f'["[[{before.name}]]"]')
-        if want:
+        if repo:  # a finished change gets this one property too, and keeps its stamp
+            text = set_property(text, "repo", f'"{repo}"')
+        if want and plan is not None:
             text = set_property(text, "schema", f'"{want}"')
         # Keep the note's own line endings and BOM: a note made on Windows must not become a whole-file diff.
         data = ("\ufeff" if bom else "").encode("utf-8") + text.replace("\n", newline).encode("utf-8")
-        done = ", ".join([step.__doc__ for step in steps] + ([f"needs {task_label(before)}, the task before it"] if before is not None else []))
-        print(f"{tag}{'migrate':7} {n.rel}: {n.schema or 'no stamp'} -> {want}" + (f" ({done})" if done else ""))
+        done = ", ".join([step.__doc__ for step in steps] + ([f"needs {task_label(before)}, the task before it"] if before is not None else []) + ([f"repo is {repo}"] if repo else []))
+        stamp = f"{n.schema or 'no stamp'} -> {want}" if plan is not None or before is not None else f"keeps {n.schema or 'no stamp'}"
+        print(f"{tag}{'migrate':7} {n.rel}: {stamp}" + (f" ({done})" if done else ""))
         count += 1
         if not a.dry_run:
             n.path.write_bytes(data)

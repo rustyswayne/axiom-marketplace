@@ -1953,8 +1953,8 @@ class Migrate(TempVault):
                 self.assertTrue(step.__doc__)
 
 
-class Projects(ClosedVault):
-    """Schema section 9: the project list in ``_meta/vault.json``, or one project built from the old keys."""
+class ProjectVault(ClosedVault):
+    """Helpers for a vault with a project list in its settings."""
 
     REPORTS = {"name": "reports", "charter": "reports-charter", "repos": [{"name": "reports-api", "url": "https://github.com/example/reports-api"}], "allowSelfApproval": True}
     PORTAL = {"name": "portal", "charter": "portal-charter", "repos": [{"name": "portal-web", "url": "https://github.com/example/portal-web"}]}
@@ -1971,6 +1971,10 @@ class Projects(ClosedVault):
     def charters(self, *names: str) -> None:
         for name in names or ("reports-charter", "portal-charter"):
             note(self.root, f"10-project/{name}.md", f'type: project\nschema: "2.5.0"\nstatus: accepted\nsummary: {name}.\ncreated: 2026-12-10')
+
+
+class Projects(ProjectVault):
+    """Schema section 9: the project list in ``_meta/vault.json``, or one project built from the old keys."""
 
     def closed_in(self, repo: str) -> list[str]:
         """The findings on self-approval for a change of ``repo`` that its own author approved."""
@@ -2059,6 +2063,131 @@ class Projects(ClosedVault):
         self.assertEqual(after["schemaVersion"], vault.SCHEMA_VERSION)
         self.assertNotIn("allowSelfApproval", after)
         self.assertEqual(run(self.root, "update")[1].strip(), "Nothing to update.")
+
+
+class RepoOnAChange(ProjectVault):
+    """From 2.14.0 a change names its repo, and a rule or a design may name the projects it covers."""
+
+    NEW = vault.TEMPLATE_VERSION["change"]
+
+    def two_projects(self) -> None:
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL])
+
+    def change_in(self, repo: str = "", pr: str = "", status: str = "ready", stamp: str = NEW) -> list[str]:
+        self.change(status=status, stamp=stamp, extra=f'changes:\n  - "[[validate.experience]]"\nado: [1001]\nrepo: {repo}\npr: {pr}')
+        return [line for line in self.findings() if "repo" in line or "pull request" in line]
+
+    def test_a_repo_that_is_not_in_the_settings_is_an_error_on_any_change(self):
+        self.two_projects()
+        closed = sorted(vault.CHANGE_CLOSED)[0]
+        for status in ("proposed", "ready", closed):
+            with self.subTest(status=status):
+                (line,) = [x for x in self.change_in("reports", status=status) if "release note" not in x]
+                self.assertTrue(line.startswith("ERROR") and "repo 'reports' is not in _meta/vault.json, which lists portal-web, reports-api" in line, line)
+        self.settings(repo="https://github.com/example/reports-api")
+        self.assertIn("which lists reports-api", self.change_in("portal-web")[0])
+
+    def test_an_open_change_with_no_repo_is_an_error_when_the_vault_has_several(self):
+        self.two_projects()
+        (line,) = self.change_in()
+        self.assertTrue(line.startswith("ERROR") and "names no repo, and this vault has 2; set 'repo' to one of portal-web, reports-api" in line, line)
+        self.assertEqual(self.change_in(status="dropped"), [])
+        self.assertEqual(self.change_in(stamp="2.12.0"), [])  # made before the rule
+        self.settings([self.REPORTS])
+        self.assertEqual(self.change_in(), [])
+
+    def test_a_closed_change_with_no_repo_is_a_warning_when_the_vault_has_several(self):
+        self.two_projects()
+        self.verify_part()
+        self.release()
+        self.closed()
+        path = self.root / "55-changes/missing-objects/missing-objects.md"
+        self.assertEqual(self.findings(), [])  # closed under 2.7.0
+        path.write_text(path.read_text(encoding="utf-8").replace('schema: "2.7.0"', f'schema: "{self.NEW}"'), encoding="utf-8")
+        (line,) = self.findings()
+        self.assertTrue(line.startswith("WARN") and "names no repo; set 'repo' to the one it merged in (portal-web, reports-api)" in line, line)
+
+    def test_a_pull_request_in_another_repo_is_an_error(self):
+        azure = {**self.PORTAL, "repos": [{"name": "portal-web", "url": "https://dev.azure.com/org/Team%20One/_git/portal-web"}]}
+        self.charters()
+        self.settings([self.REPORTS, azure])
+        for repo, pr in (
+            ("reports-api", ""), ("reports-api", "12"), ("reports-api", "https://github.com/Example/reports-api/pull/12"),
+            ("reports-api", "https://github.com/example/reports-api/pull/12/files"),
+            ("portal-web", "https://dev.azure.com/org/Team%20One/_git/portal-web/pullrequest/12"),
+            ("portal-web", "https://org.visualstudio.com/DefaultCollection/Team%20One/_git/portal-web/pullrequest/12?_a=files"),
+        ):
+            with self.subTest(right=pr):
+                self.assertEqual(self.change_in(repo, pr), [])
+        for repo, pr in (
+            ("reports-api", "https://github.com/example/portal-web/pull/12"), ("reports-api", "https://github.com/other/reports-api/pull/12"),
+            ("portal-web", "https://dev.azure.com/org/Team%20Two/_git/portal-web/pullrequest/12"),
+            ("portal-web", "https://github.com/example/portal-web/pull/12"),
+        ):
+            with self.subTest(wrong=pr):
+                (line,) = self.change_in(repo, pr)
+                self.assertTrue(line.startswith("ERROR") and "its pull request is in " in line, line)
+
+    def test_every_form_of_one_address_is_the_same_repo(self):
+        for forms in (
+            ("https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "https://www.github.com/O/R/"),
+            ("https://dev.azure.com/o/p/_git/r", "https://o@dev.azure.com/o/p/_git/r", "git@ssh.dev.azure.com:v3/o/p/r",
+             "https://o.visualstudio.com/p/_git/r", "o@vs-ssh.visualstudio.com:v3/o/p/r"),
+            ("https://dev.azure.com/o/_git/r", "https://dev.azure.com/o/r/_git/r"),
+            ("https://git.example.com:8443/o/r", "https://git.example.com/o/r/-/merge_requests/3"),
+        ):
+            self.assertEqual(len({vault.repo_address(url) for url in forms}), 1, [vault.repo_address(url) for url in forms])
+        for text in ("", "12", "PR 12", "o/r"):
+            self.assertEqual(vault.repo_address(text), "", text)
+
+    def test_a_project_that_is_not_in_the_settings_is_an_error_on_any_note(self):
+        self.two_projects()
+        for kind, rel in (("requirement", "30-requirements/REQ-001-fast.md"), ("principle", "40-principles/plain.md"),
+                          ("design", "50-designs/big/big.md"), ("decision", "60-decisions/ADR-001-one.md")):
+            for names, bad in (("[]", []), ("[reports, portal]", []), ("[reports, portals]", ["portals"])):
+                with self.subTest(kind=kind, projects=names):
+                    note(self.root, rel, f'type: {kind}\nschema: "{self.NEW}"\nstatus: draft\nsummary: S.\ncreated: 2026-12-10\nprojects: {names}')
+                    found = [line for line in self.errors() if "is not in _meta/vault.json" in line]
+                    self.assertEqual([f"project '{name}'" in line for line, name in zip(found, bad, strict=True)], [True] * len(bad))
+            (self.root / rel).unlink()
+
+    def old_changes(self) -> dict[str, Path]:
+        """An open change, a finished one, a dropped one, and one that already names a repo."""
+        closed = sorted(vault.CHANGE_CLOSED)[0]
+        return {
+            slug: note(self.root, f"55-changes/{slug}/{slug}.md", f'type: change\nschema: "2.12.0"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10{extra}')
+            for slug, status, extra in (("going", "in-progress", ""), ("shipped", closed, "\nrepo:"), ("gone", "dropped", ""), ("named", "ready", "\nrepo: elsewhere"))
+        }
+
+    def test_migrate_fills_the_only_repo_on_every_change_and_changes_nothing_else(self):
+        self.settings(repo="https://github.com/example/reports-api")
+        notes = self.old_changes()
+        before = {slug: path.read_text(encoding="utf-8") for slug, path in notes.items()}
+        dry = run(self.root, "migrate", "--dry-run")[1]
+        self.assertEqual(before, {slug: path.read_text(encoding="utf-8") for slug, path in notes.items()})
+        self.assertIn(f"[DRY] would migrate 55-changes/going/going.md: 2.12.0 -> {self.NEW} (adds repo, repo is reports-api)", dry)
+        for slug in ("shipped", "gone"):
+            self.assertIn(f"[DRY] would migrate 55-changes/{slug}/{slug}.md: keeps 2.12.0 (repo is reports-api)", dry)
+        run(self.root, "migrate")
+        for slug in ("shipped", "gone"):
+            lines = [line for line in notes[slug].read_text(encoding="utf-8").splitlines() if not line.startswith("repo:")]
+            self.assertEqual(lines, [line for line in before[slug].splitlines() if not line.startswith("repo:")])
+            self.assertEqual(notes[slug].read_text(encoding="utf-8").count('repo: "reports-api"'), 1)
+        self.assertIn('repo: "reports-api"', notes["going"].read_text(encoding="utf-8"))
+        self.assertIn("repo: elsewhere", notes["named"].read_text(encoding="utf-8"))  # never replaced
+        self.assertIn("Every note is current.", run(self.root, "migrate")[1])
+
+    def test_migrate_fills_no_repo_when_the_vault_has_none_or_several(self):
+        self.charters()
+        for settings in ({}, {"projects": [self.REPORTS, self.PORTAL]}):
+            with self.subTest(settings=settings):
+                self.settings(**settings)
+                notes = self.old_changes()
+                shipped = notes["shipped"].read_bytes()
+                run(self.root, "migrate")
+                self.assertEqual(notes["shipped"].read_bytes(), shipped)
+                self.assertRegex(notes["going"].read_text(encoding="utf-8"), r"(?m)^repo:$")
 
 
 class FolderMoves(ClosedVault):
