@@ -8,6 +8,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 - `git-branching` and `pull-requests` stop when a design vault's change is built in another repo, and name the right one. They ask the vault's own copy of `vault.py`, so run `axiom-design:vault-update` on the vault after the plugins are updated. A vault with one project works as before.
 
+### 2.1.1 — 2026-12-24
+
+- The pull request evals name commits that exist in their test repo, and three checks state each condition on its own. No skill changed.
+
 ### 2.1.0 — 2026-12-24
 
 - `git-branching` makes no branch for a design vault's change until the change has its story or issue, or a person has said that it needs none. For a change that needs none, `pull-requests` finds it by its branch name, drafts its close, and skips the work-item fields, the link, and the issue checks through the merge. `pr-reviews` then reads the change's own acceptance.
@@ -75,6 +79,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - `vault.py repo` says which repo and project the working folder is, from its git `origin`, and stops when a change is built in another repo. It reads an SSH host alias from the person's own SSH settings. `change` uses it to fill in a change's `repo`.
 - `work`, `tasks`, and `close --pending` show the repo of each change in a vault with more than one repo. `work` and `index` take `--project` to show one project.
 - The vault schema stays at 2.14.0, and no note has to change. Run `axiom-design:vault-update` to bring the new `vault.py` into a vault.
+
+### 2.2.2 — 2026-12-24
+
+- One check in the eval for a change with no issue now states each condition on its own, so good replies stop failing it. No skill changed.
 
 ### 2.2.1 — 2026-12-24
 

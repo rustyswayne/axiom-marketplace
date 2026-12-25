@@ -6,7 +6,7 @@ summary: Show the missing objects in a panel under the summary.
 parent: "[[missing-objects]]"
 order: 2
 origin: plan
-commit: 68b4131
+commit: set-by-place-files
 created: "2026-12-05"
 ---
 
