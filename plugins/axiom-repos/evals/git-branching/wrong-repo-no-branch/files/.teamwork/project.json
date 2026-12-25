@@ -1,0 +1,11 @@
+{
+  "provider": "github",
+  "github": {
+    "owner": "example",
+    "repo": "reports-api",
+    "branchPattern": "{story-id}-{slug}"
+  },
+  "vault": {
+    "name": "reports"
+  }
+}

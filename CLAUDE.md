@@ -35,6 +35,7 @@ uv run scripts/check_skill_refs.py                         # namespaced skill na
 uv run scripts/test_gates.py                               # tests for the gate scripts
 uv run scripts/test_install.py                             # tests for the installer
 uv run scripts/test_wit_write.py                           # tests for the story-author write helper
+uv run scripts/test_resolve_provider.py                    # tests for how the repo skills find GitHub or Azure DevOps
 uv run scripts/test_vault.py                               # tests for the vault kit (vault.py, find_vault.py)
 uv run scripts/test_ux_flow.py                             # tests for trace_check.py and ux_flow_note.py, both layouts
 uv run scripts/test_comms.py                               # tests for the axiom-comms session hook and its rules file

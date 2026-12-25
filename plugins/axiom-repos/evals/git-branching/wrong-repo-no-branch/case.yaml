@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: wrong-repo-no-branch
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Finds the change new-page (issue 2044) in the vault. Its repo is portal-web, and the working folder is reports-api, by its git origin. Makes no branch and changes no note. Says that the change is built in portal-web and this folder is reports-api, and offers to go on in a clone of portal-web, or asks. Uses no ADO tool.

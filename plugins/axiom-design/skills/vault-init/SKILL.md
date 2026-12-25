@@ -1,6 +1,6 @@
 ---
 name: vault-init
-description: "Create a new design vault (schema v2) for a project, link the project's repo to it, or link one workstation to a vault a teammate already made. Runs a short interview, builds the fixed folders, templates, views, and universal lexicon from this plugin, writes a charter, stakeholders, and requirement notes, records the vault's name in the repo's .teamwork/project.json, and saves the vault's path in the person's own .claude/settings.local.json. Use when: starting a design vault for a project, a skill reports that no design vault was found or that the path points at another project's vault, or a teammate needs to point their machine at the team's vault. Activates for init vault, new vault, set up vault, create design vault, link vault, no design vault found, DESIGN_DOCS_VAULT not set. Not for refreshing an existing vault (axiom-design:vault-update)."
+description: "Create a new design vault (schema v2) for a project, link the project's repo to it, add another project to a vault that exists, or link one workstation to a vault a teammate already made. Runs a short interview, builds the fixed folders, templates, views, and universal lexicon from this plugin, writes a charter, stakeholders, and requirement notes, records the vault's name in the repo's .teamwork/project.json, and saves the vault's path in the person's own .claude/settings.local.json. Use when: starting a design vault for a project, a skill reports that no design vault was found or that the path points at another project's vault, a second project or repo should share a vault, or a teammate needs to point their machine at the team's vault. Activates for init vault, add a project, add a repo to the vault, new vault, set up vault, create design vault, link vault, no design vault found, DESIGN_DOCS_VAULT not set. Not for refreshing an existing vault (axiom-design:vault-update)."
 ---
 
 # Vault init
@@ -37,10 +37,10 @@ uv run "<skill-dir>/../../scripts/find_vault.py"
 
 | Result | Meaning | Do |
 |---|---|---|
-| Exit 0, `layout: v2` | This workstation already finds a v2 vault | Stop. Offer `axiom-design:vault-update`. If `.teamwork/project.json` has no `vault` entry, offer step 5 only |
+| Exit 0, `layout: v2` | This workstation already finds a v2 vault | Build nothing. Offer to add a project to this vault (see "Add a project to a vault"), or `axiom-design:vault-update`. If `.teamwork/project.json` has no `vault` entry, offer step 5 only |
 | Exit 0, `layout: v1` | A legacy vault is in use | Say so. Ask whether to build a new v2 vault beside it. Never build inside it |
 | Exit 3, and the message names the repo's vault | A teammate made the vault; this workstation has no path to it | Go to step 6 only |
-| Exit 3, no vault named | No vault yet | Carry on with step 2 |
+| Exit 3, no vault named | No vault yet | Ask whether this project joins a vault that exists. If so, go to "Add a project to a vault". Otherwise carry on with step 2 |
 | Exit 4 | The saved path points at another project's vault, or at a legacy vault when the repo names a schema v2 one | Say which, then go to step 6 only |
 | Exit 2 | `.teamwork/project.json` has a `vault` entry that cannot be used | Show the message. The fix is to keep only `name` (and `setting`) there |
 
@@ -109,8 +109,29 @@ uv run "<skill-dir>/../../scripts/check_md_format.py" "<each note you wrote>"
 
 Fix every error. Then report: the vault folder, each note written, each repo file changed, any open question with its owner, and a reminder to review and commit `.teamwork/`. Say that each teammate runs this skill once to link their own workstation (step 6). Point to `home.md` as the start page in Obsidian.
 
+## Add a project to a vault
+
+One vault can serve several projects, each with its own charter, repos, and settings. People, areas, and terms are shared. Everyone who shares the vault needs `axiom-design` 2.2.0 or later first: ask.
+
+1. **Find the vault.** `<vault>` is the `vault:` folder that step 1 printed. When this workstation has no path to it yet, ask for the folder and check it with `find_vault.py --vault "<vault folder>"`, as in step 6 of the workflow. Save the path later, in step 7 below.
+2. **Ask, for the new project only:** its name (lowercase words joined with hyphens), its repo's address (default: `git remote get-url origin`; the script removes a sign-in from it, so never show the address before that), and what its charter needs: purpose, scope, success measures, and constraints. Do not ask again about people or areas that the vault already has.
+3. **Show the settings first:**
+
+   ```bash
+   uv run "<skill-dir>/../../scripts/vault.py" "<vault>" add-project --name "<name>" --repo "<url>" --dry-run
+   ```
+
+   The first project's `repo`, `ado`, and `allowSelfApproval` move from the top of `_meta/vault.json` into its own entry. Say so. Its name is made from the vault's name: ask whether it is right, and correct it in the file afterward if not.
+4. **When it refuses, it changes nothing.** Show the message. If changes name no repo, run `vault.py "<vault>" migrate --dry-run` with the person. `migrate` writes the vault's one repo on each of them, so first set `repo` by hand on any that belongs to the new project.
+5. **Apply it after approval:** the same command without `--dry-run`. Then write the charter it names, `10-project/{name}-charter.md`, from `project.md`, and show it before you write. The first project's charter keeps the name `charter`.
+6. **Rules for one project** name it in `projects`, for example a requirement that only the new project has. An empty `projects` covers every project.
+7. **Link its repo** with steps 5 and 6 of the workflow. The name in `.teamwork/project.json` is the vault's name, not the project's.
+8. **Lint and report** as in step 7 of the workflow.
+
+To add a repo to a project that the vault already has, run `add-repo --project "<name>" --repo "<url>"` in the same way. It needs no charter.
+
 ## Files in this skill
 
-- `<skill-dir>/../../scripts/vault.py`: `init`, `lint`, and the other vault commands (shared with `axiom-design:vault-update`, `axiom-design:vault-lint`, and `axiom-design:vault-impact`)
+- `<skill-dir>/../../scripts/vault.py`: `init`, `add-project`, `add-repo`, `lint`, and the other vault commands (shared with `axiom-design:vault-update`, `axiom-design:vault-lint`, and `axiom-design:vault-impact`)
 - `<skill-dir>/../../scripts/find_vault.py`: finds the vault, and checks a folder before its path is saved
 - `<skill-dir>/../../assets/vault/`: the files `init` copies. Do not copy them by hand

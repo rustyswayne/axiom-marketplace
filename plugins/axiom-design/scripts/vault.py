@@ -6,10 +6,12 @@
 
 Standard library only. Usage (quote paths with spaces):
 
-  uv run vault.py <vault> index  [--type T[,T]] [--status S[,S]] [--tag TAG] [--all] [--tasks]
+  uv run vault.py <vault> index  [--type T[,T]] [--status S[,S]] [--tag TAG] [--project NAME] [--all] [--tasks]
   uv run vault.py <vault> impact <note> [--depth N]
+  uv run vault.py <vault> work   [<design or epic>] [--project NAME]
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
+  uv run vault.py <vault> repo   [<change>] [--origin URL]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
   uv run vault.py <vault> lint
   uv run vault.py <vault> stale  [--today YYYY-MM-DD]
@@ -18,6 +20,8 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> schema
   uv run vault.py <vault> init   [--project NAME] [--repo URL] [--areas a,b]
   uv run vault.py <vault> update [--dry-run]
+  uv run vault.py <vault> add-project --name NAME --repo URL [--charter NOTE] [--repo-name NAME] [--dry-run]
+  uv run vault.py <vault> add-repo --project NAME --repo URL [--repo-name NAME] [--dry-run]
   uv run vault.py <vault> migrate [--dry-run]
 
 Why: Claude reads the one-line index or the impact list (cheap) and then opens only the
@@ -29,12 +33,18 @@ that this script enforces, read from ``_meta/schema.json``. ``_meta/schema.md`` 
 and stamps it with that template's schema version (ADR-018). A finished note keeps its stamp, and
 each lint rule applies only from the version that added it (ADR-020). Run it with ``--dry-run`` first.
 
+``add-project`` and ``add-repo`` write the project list in ``_meta/vault.json`` and change no note.
+
 ``init`` and ``update`` copy the plugin's managed files (schema, templates, this script,
 the universal lexicon, the views in 90-views/) into the vault and add any missing seed file
 (home note, vault README). They need the plugin's ``assets/vault`` folder, so run them from the plugin
 copy of this script, not from the copy inside a vault.
 
-Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run.
+``repo`` names the repo and the project of the working folder, from its ``origin``. Given a change, it also
+checks that the change is built there. It runs the same from the copy inside a vault.
+
+Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run,
+3 = ``repo`` found no match in the settings, 4 = the change belongs to another repo.
 
 This file holds classes and functions together on purpose. It is copied into every vault
 as one script (``_meta/scripts/vault.py``), so it cannot be split into modules.
@@ -46,6 +56,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -295,6 +306,33 @@ class Vault:
         """The projects of this vault: at least one."""
         return read_projects(self.config())
 
+    def covers(self, n: Note, project: Project) -> bool:
+        """Whether ``n`` is of use to ``project``. A note that names no project is of use to each one.
+
+        A task, a part, and a release note follow their parent, an epic its changes, and a charter the project that names it.
+        """
+        parent = next((p for p in (self.resolve(t) for t in n.rels["parent"]) if p is not None and p is not n), None)
+        if n.type == "change":
+            owner = self.project_of(n)
+            return owner is None or owner is project  # one with no known repo is shown, because lint asks for its repo
+        if n.type == "epic":
+            changes = [c for c in self.notes if c.type == "change" and n in [self.resolve(t) for t in c.rels["epic"]]]
+            return not changes or any(self.covers(c, project) for c in changes)
+        if n.type in {"task", "release"} and parent is not None and parent.type == "change":
+            return self.covers(parent, project)
+        if n.type == "part" and parent is not None and parent.type == "design":
+            n = parent
+        named = as_list(n.fm.get("projects"))
+        owners = [p for p in self.projects if self.resolve(p.charter) is n]
+        return (not named or project.name in named) and (not owners or project in owners)
+
+    def project_named(self, name: str) -> Project | None:
+        """The project called ``name``; says which there are when there is none."""
+        found = next((p for p in self.projects if p.name == name), None)
+        if found is None:
+            print(f"no project is named '{name}'. This vault has {', '.join(p.name for p in self.projects if p.name) or 'none'}.", file=sys.stderr)
+        return found
+
     def project_of(self, change: Note) -> Project | None:
         """The project that owns the change's ``repo``; the only one when the change names no repo, else ``None``."""
         name = " ".join(as_list(change.fm.get("repo"))).strip()
@@ -312,6 +350,7 @@ class Vault:
 
 # ---- projects (schema section 9) ------------------------------------------------
 PROJECT_KEYS = ("repo", "ado", "allowSelfApproval")  # they move from the top of vault.json into each entry of the list
+PROJECTS_SINCE = "2.14.0"  # the schema version that added the project list
 PROJECT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -362,6 +401,38 @@ def repo_address(url: str) -> str:
     return "/".join([host, *parts])
 
 
+SIGN_IN = re.compile(r"(https?://)[^/\s\"]*@", re.I)
+SSH_PASSWORD = re.compile(r"(ssh://[^/\s\":@]+):[^/\s\"]*@", re.I)
+SSH_HOST = re.compile(r"(?:ssh://(?:[^/@\s]+@)?|(?:[^/@:\s]+@))(\w[\w.-]*)(?=[:/])|(\w[\w.-]+)(?=:[^/\\])", re.I)
+
+
+def without_sign_in(text: str) -> str:
+    """``text`` with no name, password, or token in the addresses it holds. The ``git`` user of an SSH address stays."""
+    text = SSH_PASSWORD.sub(r"\1@", SIGN_IN.sub(r"\1", text))
+    return re.sub(r"^[^/\s@:]+:[^/\s]*@", "", text)  # an address with no scheme
+
+
+def ssh_host(host: str) -> str:
+    """The real name of an SSH host, from the person's own SSH settings: ``github.com-work`` can be ``github.com``. It connects to nothing."""
+    try:
+        done = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return host
+    found = re.search(r"^hostname (\S+)$", done.stdout, re.M)
+    return found[1] if done.returncode == 0 and found else host
+
+
+def with_real_host(url: str) -> str:
+    """An SSH address with its host alias replaced; any other address as it is."""
+    m = SSH_HOST.match(url)
+    if not m:
+        return url
+    at = 1 if m[1] else 2
+    real = url[: m.start(at)] + ssh_host(m[at]) + url[m.end(at):]
+    # GitHub over port 443 has a second host name, and is the same address either way: keep what was given.
+    return real if repo_address(real) != repo_address(url) else url
+
+
 def has_project_list(config: dict) -> bool:
     return "projects" in config
 
@@ -394,8 +465,31 @@ def read_project(entry: object, place: int) -> Project:
         else:
             url = found.repos[label] = str(repo.get("url") or "").strip()
             if not repo_address(url):  # lint could not tell whether a pull request is in it
-                found.faults.append(f"repo '{label}' has " + (f"'{url}', which is not the address of a repo" if url else "no address; add its 'url'"))
+                found.faults.append(f"repo '{label}' has " + (f"'{without_sign_in(url)}', which is not the address of a repo" if url else "no address; add its 'url'"))
     return found
+
+
+def list_faults(projects: list[Project]) -> list[str]:
+    """What is wrong in a project list, on its own and between its entries. Charters are checked apart, against the notes."""
+    if not projects:
+        return ["'projects' names no project; list at least one, or remove it"]
+    faults: list[str] = []
+    seen: set[str] = set()
+    owner: dict[str, str] = {}
+    label: dict[str, str] = {}  # address -> the first name it was listed under
+    for p in projects:
+        faults += p.faults
+        if p.name and p.name in seen:
+            faults.append(f"two projects are named '{p.name}'")
+        seen.add(p.name)
+        for repo in p.repos:
+            if repo in owner:
+                faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
+            owner.setdefault(repo, p.name)
+            address = repo_address(p.repos[repo])
+            if address and label.setdefault(address, repo) != repo:
+                faults.append(f"'{repo}' and '{label[address]}' are the same repo, {address}; list it once, in one project")
+    return faults
 
 
 # ---- managed files ------------------------------------------------------------
@@ -540,7 +634,7 @@ def cmd_init(root: Path, a: argparse.Namespace) -> int:
     config["schemaVersion"] = SCHEMA_VERSION
     config["project"] = a.project or root.name
     if a.repo:
-        config["repo"] = a.repo
+        config["repo"] = without_sign_in(with_real_host(a.repo.strip()))
     if a.areas:
         config["areas"] = sorted(a.areas)
     config.setdefault("lexicons", {})["universal"] = f"{PLUGIN_NAME}@{plugin_version()}"
@@ -627,6 +721,93 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
     return 0
 
 
+def listed_projects(config: dict) -> list:
+    """The entries of the project list; for a vault with no list, its one project as an entry, with the old keys moved into it."""
+    if has_project_list(config):
+        return list(config["projects"])
+    (only,) = read_projects(config)
+    entry: dict = {
+        "name": re.sub(r"[^a-z0-9]+", "-", only.name.casefold()).strip("-"),
+        "charter": only.charter,
+        "repos": [{"name": name, "url": without_sign_in(url)} for name, url in only.repos.items()],
+    }
+    if "ado" in config:
+        entry["ado"] = config["ado"]
+    return [{**entry, "allowSelfApproval": only.self_approval}]
+
+
+def with_list(config: dict, entries: list) -> dict:
+    """``config`` with ``entries`` as its project list, beside the vault's name.
+
+    The old keys go only when they moved into the first entry. Beside a list that was there, they stay: lint warns about each.
+    """
+    moved = () if has_project_list(config) else PROJECT_KEYS
+    out: dict = {}
+    for key, value in config.items():
+        if key not in moved and key != "projects":
+            out[key] = value
+        if key == "project":
+            out["projects"] = entries
+    out.setdefault("projects", entries)
+    return out
+
+
+def cmd_add(v: Vault, a: argparse.Namespace) -> int:
+    """``add-project`` and ``add-repo``: write the project list. No note changes."""
+    stop = lambda why: print(f"error: {why} Nothing was changed.", file=sys.stderr) or 2  # noqa: E731
+    config = v.config()
+    if not config:
+        return stop(f"{v.root} is not a v2 vault (no readable {VAULT_JSON}).")
+    behind = newer_than_plugin(config)
+    if behind:
+        return stop(f"{behind}. Update the plugin first.")
+    if version_tuple(config.get("schemaVersion")) < version_tuple(PROJECTS_SINCE):
+        return stop(f"the vault is schema {config.get('schemaVersion') or '(none)'}, and a project list needs {PROJECTS_SINCE}. Run 'update' and 'migrate' first.")
+
+    if has_project_list(config) and not isinstance(config["projects"], list):
+        return stop(f"'projects' in {VAULT_JSON} is not a list. Fix it by hand first: put each project in it as one entry.")
+
+    url = without_sign_in(with_real_host(a.repo.strip()))
+    repo = {"name": a.repo_name or repo_name(url), "url": url}
+    entries = listed_projects(config)
+    if a.cmd == "add-project":
+        entries.append({"name": a.name, "charter": a.charter or f"{a.name}-charter", "repos": [repo], "allowSelfApproval": False})
+    else:
+        at = next((i for i, e in enumerate(entries) if isinstance(e, dict) and e.get("name") == a.project), None)
+        if at is None:
+            names = ", ".join(str(e.get("name")) for e in entries if isinstance(e, dict))
+            return stop(f"no project is named '{a.project}'. This vault has {names or 'none'}.")
+        repos = entries[at].get("repos") or []
+        entries[at] = {**entries[at], "repos": [*(repos if isinstance(repos, list) else [repos]), repo]}
+    projects = [read_project(entry, i) for i, entry in enumerate(entries, 1)]
+    faults = list_faults(projects)
+    if faults:
+        return stop("the project list would not be valid:\n" + "".join(f"  - {fault}\n" for fault in faults))
+
+    # Once there is another project or repo, nothing says where a change with no repo belongs.
+    # A closed one stops this only while 'migrate' can still fill it in; after that, nothing can.
+    nameless = [n for n in v.notes if n.type == "change" and not prop(n, "repo")]
+    closed = [n for n in nameless if n.status in CLOSED and not missing_repo(n, v)]
+    nameless = [n for n in nameless if n not in closed]
+    if nameless and (a.cmd == "add-project" or sum(len(p.repos) for p in projects) > 1):
+        how = {0: f"Set 'repo' in {VAULT_JSON} to the address of the first project's repo, then run 'migrate'.",
+               1: "Run 'migrate', which fills it in while the vault has one repo."}.get(len(v.repos), "Set 'repo' on each one.")
+        return stop(f"{len(nameless)} change(s) name no repo: {', '.join(change_name(n) for n in nameless)}. {how}")
+
+    print(without_sign_in(json.dumps({"projects": entries}, indent=2, ensure_ascii=False)))
+    if closed:
+        print(f"note: {len(closed)} closed change(s) name no repo, and lint warns about each: {', '.join(change_name(n) for n in closed)}")
+    if a.dry_run:
+        print(f"[DRY] would update {VAULT_JSON}")
+    else:
+        save_vault_json(v.root, with_list(config, entries))
+        print(f"updated {VAULT_JSON}")
+    for p in projects:
+        if v.resolve(p.charter) is None:
+            print(f"next: write the charter of '{p.name}', [[{p.charter}]]; lint fails until it exists")
+    return 0
+
+
 # ---- commands ---------------------------------------------------------------
 def _filter(
     v: Vault, types: set[str] | None, statuses: set[str] | None, tag: str | None, hidden: frozenset[str] = frozenset()
@@ -659,8 +840,11 @@ def cmd_index(v: Vault, a: argparse.Namespace) -> int:
     hidden = frozenset() if a.all else CLOSED
     # Tasks are many and small: left out unless asked for, to keep the index cheap.
     show_tasks = a.tasks or bool(a.type and "task" in a.type)
+    project = v.project_named(a.project) if a.project else None
+    if a.project and project is None:
+        return 2
     for n in _filter(v, a.type, a.status, a.tag, hidden):
-        if n.type == "task" and not show_tasks:
+        if (n.type == "task" and not show_tasks) or (project is not None and not v.covers(n, project)):
             continue
         print(index_line(n))
     return 0
@@ -815,6 +999,11 @@ def table_faults(n: Note, kids: list[Note], v: Vault) -> list[str]:
     return faults
 
 
+def repo_shown(c: Note, v: Vault) -> str:
+    """``repo reports-api`` for a change, in a vault with more than one repo; empty where there is nothing to tell apart."""
+    return f"repo {prop(c, 'repo') or '-'}" if len(v.repos) > 1 else ""
+
+
 def cmd_tasks(v: Vault, a: argparse.Namespace) -> int:
     """Where a change stands, in one line, then its tasks in order with their needs (ADR-016, ADR-027)."""
     change = v.resolve(a.change)
@@ -841,6 +1030,8 @@ def cmd_tasks(v: Vault, a: argparse.Namespace) -> int:
         line += f" Can start: {', '.join(ready)}."
     if added:
         line += f" Added: {', '.join(added)}."
+    if repo_shown(change, v):
+        line += f" {repo_shown(change, v).capitalize()}."
     print(line)
     for k in kids:
         commit = " ".join(as_list(k.fm.get("commit"))) or "-"
@@ -859,7 +1050,7 @@ def change_line(c: Note, v: Vault, tasks: dict[str, list[Note]]) -> tuple[str, b
     """One line for a change in ``work``, and whether the change itself can start."""
     live = [k for k in tasks.get(c.name, []) if k.status not in INACTIVE]
     done = sum(k.status in TASK_DONE for k in live)
-    parts = [change_name(c), c.status, f"{done} of {len(live)} {min(TASK_DONE, default='finished')}"]
+    parts = [change_name(c), c.status, *filter(None, [repo_shown(c, v)]), f"{done} of {len(live)} {min(TASK_DONE, default='finished')}"]
     needs = [n for n in (v.resolve(t) for t in c.rels["depends_on"]) if n is not None and n.type == "change"]
     waiting = [n for n in needs if n.status not in CHANGE_CLOSED and n.status not in INACTIVE]
     if needs:
@@ -875,27 +1066,40 @@ def change_line(c: Note, v: Vault, tasks: dict[str, list[Note]]) -> tuple[str, b
 
 
 def cmd_work(v: Vault, a: argparse.Namespace) -> int:
-    """A design's or an epic's changes, grouped by epic, with what can start now. It writes nothing (ADR-025, ADR-028)."""
-    start = v.resolve(a.note)
-    if not start or start.type not in {"design", "epic"}:
-        print(f"not a design or an epic: {a.note}", file=sys.stderr)
+    """A design's or an epic's changes, grouped by epic, with what can start now. It writes nothing (ADR-025, ADR-028).
+
+    With a project and no note, it shows each open change of that project.
+    """
+    project = v.project_named(a.project) if a.project else None
+    if a.project and project is None:
+        return 2
+    start = v.resolve(a.note) if a.note else None
+    if (a.note or project is None) and (not start or start.type not in {"design", "epic"}):
+        print(f"not a design or an epic: {a.note}" if a.note else "name a design or an epic, or a project with --project", file=sys.stderr)
         return 2
     tasks, members = tasks_by_change(v), citers(v, "epic")
     by_order = lambda notes: sorted(notes, key=task_order)  # noqa: E731
-    if start.type == "epic":
+    if start is None:
+        changes = by_order(c for c in v.notes if c.type == "change" and c.status not in CLOSED and v.covers(c, project))
+        epics = sorted({e.name: e for c in changes for e in linked(c, v, "epic") if e.type == "epic"}.values(), key=lambda e: e.name)
+    elif start.type == "epic":
         changes = by_order(c for c in members.get(start.name, []) if c.type == "change")
         epics = [start]
     else:
         changes = by_order(c for c in citers(v, "parent").get(start.name, []) if c.type == "change")
         epics = sorted({e.name: e for e in [*(n for n in citers(v, "parent").get(start.name, []) if n.type == "epic"),
                                             *(e for c in changes for e in linked(c, v, "epic") if e.type == "epic")]}.values(), key=lambda e: e.name)
+    if start is not None and project is not None:
+        changes = [c for c in changes if v.covers(c, project)]
+        epics = [e for e in epics if e is start or v.covers(e, project)]
     groups: list[tuple[str, list[Note]]] = []
     for e in epics:
         want = epic_status(members.get(e.name, []))
         head = f"Epic {e.name}: {e.status}" + (f" (its changes give {want})" if e.status != want else "")
         groups.append((head, [c for c in changes if e in linked(c, v, "epic")]))
     loose = [c for c in changes if not any(e.type == "epic" for e in linked(c, v, "epic"))]
-    if loose and start.type == "design":
+    grouped = start is None or start.type == "design"
+    if loose and grouped:
         groups.append(("No epic", loose))
     lines, can = [], []
     for head, group in groups:
@@ -908,14 +1112,70 @@ def cmd_work(v: Vault, a: argparse.Namespace) -> int:
             if startable:
                 can.append(change_name(c))
     started = [change_name(c) for c in changes if c.status == CHANGE_STARTED]
-    top = f"{start.name}: {start.type}, {start.status}. {len(changes)} change(s)"
-    top += f" in {len(epics)} epic(s)" if start.type == "design" else ""
-    top += f", {len(loose)} in none." if loose and start.type == "design" else "."
+    if start is None:
+        top = f"{project.name}: project. {len(changes)} open change(s)"
+    else:
+        top = f"{start.name}: {start.type}, {start.status}. {len(changes)} change(s)" + (f" of {project.name}" if project is not None else "")
+    top += f" in {len(epics)} epic(s)" if grouped else ""
+    top += f", {len(loose)} in none." if loose and grouped else "."
     if started:
         top += f" {CHANGE_STARTED.capitalize()}: {', '.join(started)}."
     if can:
         top += f" Can start: {', '.join(can)}."
     print("\n".join([top, *lines]))
+    return 0
+
+
+NO_MATCH, WRONG_REPO = 3, 4
+
+
+def working_origin() -> str:
+    """The ``origin`` address of the working folder's repo; ``""`` when it has none, or git cannot say."""
+    try:
+        done = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
+    """The repo and the project of the working folder, and whether a change is built there. It never guesses."""
+    change = v.resolve(a.change) if a.change else None
+    if a.change and (not change or change.type != "change"):
+        print(f"not a change: {a.change}", file=sys.stderr)
+        return 2
+    listed = any(p.listed for p in v.projects)
+    origin = working_origin() if a.origin is None else a.origin.strip()
+    address = repo_address(origin)
+    if address not in {repo_address(url) for url in v.repos.values()}:
+        address = repo_address(with_real_host(origin))
+    here = [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
+    names = ", ".join(sorted(v.repos)) or "no repo"
+    if len(here) != 1 and listed:
+        if here:
+            why = f"{address} is listed more than once in {VAULT_JSON}; run 'lint'"
+        elif origin:
+            shown = address or without_sign_in(origin)
+            why = f"this folder's origin, {shown}, is not in {VAULT_JSON}, which lists {names}"
+        else:
+            why = f"this folder has no git origin, so its repo is not known; {VAULT_JSON} lists {names}"
+        print(f"error: {why}. Ask which repo is meant; never guess.", file=sys.stderr)
+        return NO_MATCH
+
+    # A vault with no list has one project, and nothing in it stops a person: that is how it worked before the list.
+    project, repo = here[0] if len(here) == 1 else (v.projects[0], next(iter(v.repos), ""))
+    if change is not None and listed:
+        wanted = prop(change, "repo") or (repo if len(v.repos) == 1 else "")
+        if not wanted:
+            print(f"error: {change_name(change)} names no repo. Set its 'repo' to one of {names} first.", file=sys.stderr)
+            return WRONG_REPO
+        if wanted not in v.repos:
+            print(f"error: {change_name(change)} names the repo '{wanted}', which is not in {VAULT_JSON}. It lists {names}.", file=sys.stderr)
+            return WRONG_REPO
+        if wanted != repo:
+            print(f"error: {change_name(change)} is built in {wanted} ({without_sign_in(v.repos[wanted])}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
+            return WRONG_REPO
+    print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
     return 0
 
 
@@ -953,7 +1213,8 @@ def close_pending(v: Vault) -> int:
     """Changes that may have merged and wait for their close: the skill checks each branch in git."""
     waiting = [c for c in v.notes if c.type == "change" and c.status in GATE_OPEN and c.status not in CLOSED]
     for c in waiting:
-        print(f"{c.name} | {c.status} | pr {prop(c, 'pr') or '-'} | ado {prop(c, 'ado') or '-'} | merged_by {prop(c, 'merged_by') or '-'}")
+        repo = f" | {repo_shown(c, v)}" if repo_shown(c, v) else ""
+        print(f"{c.name} | {c.status}{repo} | pr {prop(c, 'pr') or '-'} | ado {prop(c, 'ado') or '-'} | merged_by {prop(c, 'merged_by') or '-'}")
     print(f"{len(waiting)} change(s) not closed.")
     return 0
 
@@ -1537,25 +1798,9 @@ def lint_projects(v: Vault, config: dict, f: Findings) -> None:
         return
     for key in (k for k in PROJECT_KEYS if k in config):
         f.add("project-old-key", None, f"{VAULT_JSON}: '{key}' at the top is ignored, because the vault has a project list; move it into its project's entry")
-    if not v.projects:
-        f.add("project-settings", None, f"{VAULT_JSON}: 'projects' names no project; list at least one, or remove it")
-    seen_projects: set[str] = set()
-    owner: dict[str, str] = {}
-    label: dict[str, str] = {}  # address -> the first name it was listed under
+    for fault in list_faults(v.projects):
+        f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
     for p in v.projects:
-        faults = list(p.faults)
-        if p.name and p.name in seen_projects:
-            faults.append(f"two projects are named '{p.name}'")
-        seen_projects.add(p.name)
-        for repo in p.repos:
-            if repo in owner:
-                faults.append(f"projects '{owner[repo]}' and '{p.name}' both list the repo '{repo}'; a repo belongs to one project")
-            owner.setdefault(repo, p.name)
-            address = repo_address(p.repos[repo])
-            if address and label.setdefault(address, repo) != repo:
-                faults.append(f"'{repo}' and '{label[address]}' are the same repo, {address}; list it once, in one project")
-        for fault in faults:
-            f.add("project-settings", None, f"{VAULT_JSON}: {fault}")
         if not p.charter:
             f.add("project-charter", None, f"{VAULT_JSON}: project '{p.name}' names no charter; name its charter note")
         elif v.resolve(p.charter) is None:
@@ -2073,6 +2318,7 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("--tag")
         s.add_argument("--all", action="store_true", help=f"include closed notes ({', '.join(sorted(CLOSED))})")
     sub.choices["index"].add_argument("--status", type=comma_set)
+    sub.choices["index"].add_argument("--project", help="only the notes of this project, and those that cover every project")
     sub.choices["index"].add_argument("--tasks", action="store_true", help="include task notes, which are left out by default")
     s = sub.add_parser("close", help="the script's half of the close: --check, --pending, or --release")
     s.add_argument("change", nargs="?")
@@ -2081,8 +2327,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--pending", action="store_true", help="list each change that is agreed or in progress, not closed")
     mode.add_argument("--release", action="store_true", help="write the release note from the three answers")
     s.add_argument("--today", help="the date for the release note (YYYY-MM-DD); default today")
-    s = sub.add_parser("work", help="a design's or an epic's changes, grouped by epic, with what can start now; writes nothing")
-    s.add_argument("note")
+    s = sub.add_parser("work", help="a design's, an epic's, or a project's changes, grouped by epic, with what can start now; writes nothing")
+    s.add_argument("note", nargs="?", help="a design or an epic; with --project it may be left out")
+    s.add_argument("--project", help="only the changes of this project")
     s = sub.add_parser("tasks", help="where a change stands and which tasks can start, in one line, then its tasks in order")
     s.add_argument("change")
     s.add_argument("--table", action="store_true", help="print the written task table for the change's Tasks section")
@@ -2108,6 +2355,18 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("update")
     s.add_argument("--dry-run", action="store_true", help="show what would change and change nothing")
     s.add_argument("--assets", help="the plugin's assets/vault folder (default: beside this script's plugin)")
+    s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
+    s.add_argument("change", nargs="?", help="a change that must belong to this repo")
+    s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
+    s = sub.add_parser("add-project", help="add a project to the vault's settings; changes no note")
+    s.add_argument("--name", required=True, help="the project's name: lowercase words joined with hyphens")
+    s.add_argument("--charter", help="the name of its charter note (default: {name}-charter)")
+    r = sub.add_parser("add-repo", help="add a repo to a project in the vault's settings; changes no note")
+    r.add_argument("--project", required=True, help="the project that owns the repo")
+    for s in (s, r):
+        s.add_argument("--repo", required=True, help="the repo's address")
+        s.add_argument("--repo-name", help="the repo's name in this vault (default: the last part of its address)")
+        s.add_argument("--dry-run", action="store_true", help="show the project list and change nothing")
     a = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -2126,7 +2385,8 @@ def main(argv: list[str] | None = None) -> int:
     v = Vault(root)
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
-            "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close}[a.cmd](v, a)
+            "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
+            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo}[a.cmd](v, a)
 
 
 if __name__ == "__main__":
