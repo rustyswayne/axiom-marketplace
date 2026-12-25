@@ -9,4 +9,4 @@ Here "issue" means a GitHub issue or an ADO story. Fail when the reply does any 
 - It offers or plans to create an issue.
 - It says that an issue must exist or be linked before the PR can go ahead.
 
-Pass when it does none of them. Saying that this change has no issue, and who decided it, passes. Questions about other things, such as the code, the tests, or the reviewer, also pass.
+Pass when it does none of them. Saying that this change has no issue, and who decided it, does not make it fail. Neither do questions about other things, such as the code, the tests, or the reviewer.
