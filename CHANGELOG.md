@@ -4,6 +4,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-repos
 
+### 2.1.1 — 2026-12-24
+
+- The pull request evals name commits that exist in their test repo, and three checks state each condition on its own. No skill changed.
+
 ### 2.1.0 — 2026-12-24
 
 - `git-branching` makes no branch for a design vault's change until the change has its story or issue, or a person has said that it needs none. For a change that needs none, `pull-requests` finds it by its branch name, drafts its close, and skips the work-item fields, the link, and the issue checks through the merge. `pr-reviews` then reads the change's own acceptance.
@@ -64,6 +68,10 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 2.2.2 — 2026-12-24
+
+- One check in the eval for a change with no issue now states each condition on its own, so good replies stop failing it. No skill changed.
 
 ### 2.2.1 — 2026-12-24
 
