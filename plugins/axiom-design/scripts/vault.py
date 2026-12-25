@@ -408,6 +408,38 @@ def repo_address(url: str) -> str:
     return "/".join([host, *parts])
 
 
+SIGN_IN = re.compile(r"(https?://)[^/\s\"]*@", re.I)
+SSH_PASSWORD = re.compile(r"(ssh://[^/\s\":@]+):[^/\s\"]*@", re.I)
+SSH_HOST = re.compile(r"(?:ssh://(?:[^/@\s]+@)?|(?:[^/@:\s]+@))(\w[\w.-]*)(?=[:/])|(\w[\w.-]+)(?=:[^/\\])", re.I)
+
+
+def without_sign_in(text: str) -> str:
+    """``text`` with no name, password, or token in the addresses it holds. The ``git`` user of an SSH address stays."""
+    text = SSH_PASSWORD.sub(r"\1@", SIGN_IN.sub(r"\1", text))
+    return re.sub(r"^[^/\s@:]+:[^/\s]*@", "", text)  # an address with no scheme
+
+
+def ssh_host(host: str) -> str:
+    """The real name of an SSH host, from the person's own SSH settings: ``github.com-work`` can be ``github.com``. It connects to nothing."""
+    try:
+        done = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return host
+    found = re.search(r"^hostname (\S+)$", done.stdout, re.M)
+    return found[1] if done.returncode == 0 and found else host
+
+
+def with_real_host(url: str) -> str:
+    """An SSH address with its host alias replaced; any other address as it is."""
+    m = SSH_HOST.match(url)
+    if not m:
+        return url
+    at = 1 if m[1] else 2
+    real = url[: m.start(at)] + ssh_host(m[at]) + url[m.end(at):]
+    # GitHub over port 443 has a second host name, and is the same address either way: keep what was given.
+    return real if repo_address(real) != repo_address(url) else url
+
+
 def has_project_list(config: dict) -> bool:
     return "projects" in config
 
@@ -440,7 +472,7 @@ def read_project(entry: object, place: int) -> Project:
         else:
             url = found.repos[label] = str(repo.get("url") or "").strip()
             if not repo_address(url):  # lint could not tell whether a pull request is in it
-                found.faults.append(f"repo '{label}' has " + (f"'{url}', which is not the address of a repo" if url else "no address; add its 'url'"))
+                found.faults.append(f"repo '{label}' has " + (f"'{without_sign_in(url)}', which is not the address of a repo" if url else "no address; add its 'url'"))
     return found
 
 
@@ -609,7 +641,7 @@ def cmd_init(root: Path, a: argparse.Namespace) -> int:
     config["schemaVersion"] = SCHEMA_VERSION
     config["project"] = a.project or root.name
     if a.repo:
-        config["repo"] = a.repo
+        config["repo"] = without_sign_in(with_real_host(a.repo.strip()))
     if a.areas:
         config["areas"] = sorted(a.areas)
     config.setdefault("lexicons", {})["universal"] = f"{PLUGIN_NAME}@{plugin_version()}"
@@ -699,12 +731,12 @@ def cmd_update(root: Path, a: argparse.Namespace) -> int:
 def listed_projects(config: dict) -> list:
     """The entries of the project list; for a vault with no list, its one project as an entry, with the old keys moved into it."""
     if has_project_list(config):
-        return list(config["projects"]) if isinstance(config["projects"], list) else []
+        return list(config["projects"])
     (only,) = read_projects(config)
     entry: dict = {
         "name": re.sub(r"[^a-z0-9]+", "-", only.name.casefold()).strip("-"),
         "charter": only.charter,
-        "repos": [{"name": name, "url": url} for name, url in only.repos.items()],
+        "repos": [{"name": name, "url": without_sign_in(url)} for name, url in only.repos.items()],
     }
     if "ado" in config:
         entry["ado"] = config["ado"]
@@ -712,10 +744,14 @@ def listed_projects(config: dict) -> list:
 
 
 def with_list(config: dict, entries: list) -> dict:
-    """``config`` with ``entries`` as its project list, beside the vault's name, and without the old keys."""
+    """``config`` with ``entries`` as its project list, beside the vault's name.
+
+    The old keys go only when they moved into the first entry. Beside a list that was there, they stay: lint warns about each.
+    """
+    moved = () if has_project_list(config) else PROJECT_KEYS
     out: dict = {}
     for key, value in config.items():
-        if key not in PROJECT_KEYS and key != "projects":
+        if key not in moved and key != "projects":
             out[key] = value
         if key == "project":
             out["projects"] = entries
@@ -735,7 +771,11 @@ def cmd_add(v: Vault, a: argparse.Namespace) -> int:
     if version_tuple(config.get("schemaVersion")) < version_tuple(PROJECTS_SINCE):
         return stop(f"the vault is schema {config.get('schemaVersion') or '(none)'}, and a project list needs {PROJECTS_SINCE}. Run 'update' and 'migrate' first.")
 
-    repo = {"name": a.repo_name or repo_name(a.repo), "url": a.repo.strip()}
+    if has_project_list(config) and not isinstance(config["projects"], list):
+        return stop(f"'projects' in {VAULT_JSON} is not a list. Fix it by hand first: put each project in it as one entry.")
+
+    url = without_sign_in(with_real_host(a.repo.strip()))
+    repo = {"name": a.repo_name or repo_name(url), "url": url}
     entries = listed_projects(config)
     if a.cmd == "add-project":
         entries.append({"name": a.name, "charter": a.charter or f"{a.name}-charter", "repos": [repo], "allowSelfApproval": False})
@@ -752,13 +792,18 @@ def cmd_add(v: Vault, a: argparse.Namespace) -> int:
         return stop("the project list would not be valid:\n" + "".join(f"  - {fault}\n" for fault in faults))
 
     # Once there is another project or repo, nothing says where a change with no repo belongs.
-    nameless = [n for n in v.notes if n.type == "change" and n.status not in CLOSED and not prop(n, "repo")]
+    # A closed one stops this only while 'migrate' can still fill it in; after that, nothing can.
+    nameless = [n for n in v.notes if n.type == "change" and not prop(n, "repo")]
+    closed = [n for n in nameless if n.status in CLOSED and not missing_repo(n, v)]
+    nameless = [n for n in nameless if n not in closed]
     if nameless and (a.cmd == "add-project" or sum(len(p.repos) for p in projects) > 1):
         how = {0: f"Set 'repo' in {VAULT_JSON} to the address of the first project's repo, then run 'migrate'.",
                1: "Run 'migrate', which fills it in while the vault has one repo."}.get(len(v.repos), "Set 'repo' on each one.")
-        return stop(f"{len(nameless)} open change(s) name no repo: {', '.join(change_name(n) for n in nameless)}. {how}")
+        return stop(f"{len(nameless)} change(s) name no repo: {', '.join(change_name(n) for n in nameless)}. {how}")
 
-    print(json.dumps({"projects": entries}, indent=2, ensure_ascii=False))
+    print(without_sign_in(json.dumps({"projects": entries}, indent=2, ensure_ascii=False)))
+    if closed:
+        print(f"note: {len(closed)} closed change(s) name no repo, and lint warns about each: {', '.join(change_name(n) for n in closed)}")
     if a.dry_run:
         print(f"[DRY] would update {VAULT_JSON}")
     else:
@@ -1109,13 +1154,15 @@ def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
     listed = any(p.listed for p in v.projects)
     origin = working_origin() if a.origin is None else a.origin.strip()
     address = repo_address(origin)
+    if address not in {repo_address(url) for url in v.repos.values()}:
+        address = repo_address(with_real_host(origin))
     here = [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
     names = ", ".join(sorted(v.repos)) or "no repo"
     if len(here) != 1 and listed:
         if here:
             why = f"{address} is listed more than once in {VAULT_JSON}; run 'lint'"
         elif origin:
-            shown = address or re.sub(r"//[^/@]*@", "//", origin)  # an address can hold a sign-in
+            shown = address or without_sign_in(origin)
             why = f"this folder's origin, {shown}, is not in {VAULT_JSON}, which lists {names}"
         else:
             why = f"this folder has no git origin, so its repo is not known; {VAULT_JSON} lists {names}"
@@ -1133,7 +1180,7 @@ def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
             print(f"error: {change_name(change)} names the repo '{wanted}', which is not in {VAULT_JSON}. It lists {names}.", file=sys.stderr)
             return WRONG_REPO
         if wanted != repo:
-            print(f"error: {change_name(change)} is built in {wanted} ({v.repos[wanted]}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
+            print(f"error: {change_name(change)} is built in {wanted} ({without_sign_in(v.repos[wanted])}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
             return WRONG_REPO
     print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
     return 0

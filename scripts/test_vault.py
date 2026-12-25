@@ -21,6 +21,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = REPO_ROOT / "plugins" / "axiom-design"
@@ -30,6 +31,7 @@ import find_vault  # noqa: E402
 import vault  # noqa: E402
 
 ASSETS = PLUGIN / "assets" / "vault"
+SSH_HOST = vault.ssh_host  # the tests of a project vault replace it
 
 
 def run(*argv: str) -> tuple[int, str, str]:
@@ -2217,6 +2219,15 @@ class ProjectVault(ClosedVault):
     REPORTS = {"name": "reports", "charter": "reports-charter", "repos": [{"name": "reports-api", "url": "https://github.com/example/reports-api"}], "allowSelfApproval": True}
     PORTAL = {"name": "portal", "charter": "portal-charter", "repos": [{"name": "portal-web", "url": "https://github.com/example/portal-web"}]}
 
+    def setUp(self):
+        super().setUp()
+        self.ssh_names({})  # never the settings of the person who runs the tests
+
+    def ssh_names(self, names: dict[str, str]) -> None:
+        patch = mock.patch.object(vault, "ssh_host", lambda host: names.get(host, host))
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def settings(self, projects: object = None, **top: object) -> None:
         config = vault.read_vault_json(self.root)
         for key in vault.PROJECT_KEYS:
@@ -2399,13 +2410,75 @@ class AddProject(ProjectVault):
         self.change("old-fix", "closed")
         before = self.files()
         result = self.add()
-        self.refused(result, "1 open change(s) name no repo: new-column.", "Run 'migrate'")
+        self.refused(result, "2 change(s) name no repo: new-column, old-fix.", "Run 'migrate'")  # a closed one too, while migrate can fill it in
         self.assertEqual(self.files(), before)
         self.settings(repo="")
         self.refused(self.add(), "Set 'repo' in _meta/vault.json")
         self.settings(repo=self.API)
         run(self.root, "migrate")
+        code, out, _ = self.add()
+        self.assertEqual(code, 0)
+        self.assertNotIn("closed change(s)", out)
+        self.charters("charter", "portal-charter")
+        self.assertFalse([line for line in self.lint()[1] if "old-fix" in line and "repo" in line])
+
+    def test_a_closed_change_that_migrate_cannot_fill_is_named_and_does_not_stop_it(self):
+        self.settings([self.REPORTS, self.PORTAL])
+        self.change("old-fix", "closed")
+        code, out, _ = self.add(name="ops", repo="https://github.com/example/ops")
+        self.assertEqual(code, 0)
+        self.assertIn("1 closed change(s) name no repo, and lint warns about each: old-fix", out)
+
+    def test_old_keys_beside_a_list_stay_where_they_are(self):
+        self.settings([self.REPORTS], ado={"organization": "org"}, allowSelfApproval=True)
+        before = vault.read_vault_json(self.root)
         self.assertEqual(self.add()[0], 0)
+        self.assertEqual(run(self.root, "add-repo", "--project", "portal", "--repo", "https://github.com/example/ops")[0], 0)
+        after = vault.read_vault_json(self.root)
+        self.assertEqual({k: v for k, v in after.items() if k != "projects"}, {k: v for k, v in before.items() if k != "projects"})
+        self.assertEqual(after["projects"][0], self.REPORTS)
+
+    def test_projects_that_is_no_list_is_refused(self):
+        for projects in (self.REPORTS, "reports", None):
+            with self.subTest(projects=projects):
+                config = vault.read_vault_json(self.root)
+                vault.save_vault_json(self.root, {**config, "projects": projects})
+                before = self.files()
+                self.refused(self.add(), "is not a list")
+                self.assertEqual(self.files(), before)
+
+    def test_a_sign_in_is_neither_stored_nor_shown(self):
+        old = "https://alex:SECRET@github.com/example/reports-api"
+        for address, stored in (
+            ("https://alex:SECRET@github.com/example/portal-web.git", "https://github.com/example/portal-web.git"),
+            ("https://SECRET@dev.azure.com/org/Team/_git/portal-web", "https://dev.azure.com/org/Team/_git/portal-web"),
+            ("https://alex:SECRET@x@github.com/example/portal-web", "https://github.com/example/portal-web"),
+            ("alex:SECRET@github.com/example/portal-web", "github.com/example/portal-web"),
+            ("ssh://git:SECRET@github.com/example/portal-web", "ssh://git@github.com/example/portal-web"),
+            ("git@github.com:example/portal-web.git", "git@github.com:example/portal-web.git"),
+        ):
+            with self.subTest(address=address):
+                self.settings(repo=old)
+                code, out, err = self.add(repo=address)
+                self.assertEqual(code, 0, err)
+                self.assertEqual([p["repos"][0]["url"] for p in vault.read_vault_json(self.root)["projects"]], [self.API, stored])
+                self.assertNotIn("SECRET", out + err + (self.root / vault.VAULT_JSON).read_text(encoding="utf-8"))
+        self.assertNotIn("SECRET", self.add(name="other", repo="https://alex:SECRET@localhost")[2])
+        fresh = self.root.parent / "fresh"
+        out = run(fresh, "init", "--repo", old)[1]
+        self.assertEqual(vault.read_vault_json(fresh)["repo"], self.API)
+        self.assertNotIn("SECRET", out)
+
+    def test_an_ssh_alias_is_stored_as_its_real_host(self):
+        self.ssh_names({"github.com-work": "github.com", "work": "github.com", "github.com": "ssh.github.com"})
+        for address, stored in (
+            ("git@github.com-work:example/portal-web.git", "git@github.com:example/portal-web.git"), ("work:example/portal-web", "github.com:example/portal-web"),
+            ("ssh://git@github.com-work/example/portal-web", "ssh://git@github.com/example/portal-web"), (self.WEB, self.WEB), ("https://github.com/example/portal-web",) * 2,
+        ):
+            with self.subTest(address=address):
+                self.settings(repo=self.API)
+                self.assertEqual(self.add(repo=address)[0], 0)
+                self.assertEqual(vault.read_vault_json(self.root)["projects"][1]["repos"][0]["url"], stored)
 
     def test_what_is_already_listed_or_not_valid_is_refused(self):
         self.settings([self.REPORTS])
@@ -2455,6 +2528,22 @@ class WorkingRepo(ProjectVault):
         ):
             with self.subTest(origin=origin):
                 self.assertEqual(self.here(origin), (0, f"repo: {repo}\nproject: {project}\nself-approval: {approval}\n", ""))
+
+    def test_an_ssh_alias_finds_its_repo(self):
+        self.ssh_names({"github.com-work": "github.com", "work": "github.com"})
+        for origin in ("git@github.com-work:example/reports-api.git", "work:example/reports-api", "ssh://git@work/example/reports-api"):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.here(origin, "new-column")[0], 0)
+                self.assertEqual(self.here(origin, "new-page")[0], vault.WRONG_REPO)
+        self.assertEqual(self.here("git@github.com-other:example/reports-api.git")[0], vault.NO_MATCH)
+
+    def test_the_ssh_settings_are_read_and_a_missing_ssh_changes_nothing(self):
+        answer = subprocess.CompletedProcess([], 0, "user git\nhostname github.com\nport 22\n", "")
+        with mock.patch.object(vault.subprocess, "run", return_value=answer) as ran:
+            self.assertEqual(SSH_HOST("github.com-work"), "github.com")
+            self.assertEqual(ran.call_args[0][0], ["ssh", "-G", "github.com-work"])
+        with mock.patch.object(vault.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(SSH_HOST("github.com-work"), "github.com-work")
 
     def test_an_origin_that_is_not_listed_stops_and_shows_no_sign_in(self):
         for origin, words in (

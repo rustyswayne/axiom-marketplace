@@ -57,7 +57,7 @@ git fetch origin {target-branch}
 
 ### 1. Push Branch
 
-When the work is a change in a design vault, first check that this is the change's repo. Find the change as step 2 describes, and run this from the working folder. `<vault>` is the folder in the environment variable `DESIGN_DOCS_VAULT`, or in the one that `vault.setting` names.
+When the work is a change in a design vault, first check that this is the change's repo. Find the change as step 2 describes, and run this from the working folder. `<vault>` is the folder in the environment variable that `vault.setting` names, or in `DESIGN_DOCS_VAULT` when it names none.
 
 ```bash
 uv run "<vault>/_meta/scripts/vault.py" "<vault>" repo <change>

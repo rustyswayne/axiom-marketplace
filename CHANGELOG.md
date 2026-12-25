@@ -79,8 +79,8 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ### 2.3.0 — 2026-12-24
 
-- **Add a project to a vault.** `vault-init` offers it when it finds a vault, and asks the charter questions for that project only. Underneath, `vault.py add-project` and `add-repo` write the project list in `_meta/vault.json` and change no note. They refuse while an open change names no repo.
-- `vault.py repo` says which repo and project the working folder is, from its git `origin`, and stops when a change is built in another repo. `change` uses it to fill in a change's `repo`.
+- **Add a project to a vault.** `vault-init` offers it when it finds a vault, and asks the charter questions for that project only. Underneath, `vault.py add-project` and `add-repo` write the project list in `_meta/vault.json` and change no note. They refuse while a change names no repo that `migrate` can still fill in, and never store a sign-in from an address.
+- `vault.py repo` says which repo and project the working folder is, from its git `origin`, and stops when a change is built in another repo. It reads an SSH host alias from the person's own SSH settings. `change` uses it to fill in a change's `repo`.
 - `work`, `tasks`, and `close --pending` show the repo of each change in a vault with more than one repo. `work` and `index` take `--project` to show one project.
 - The vault schema stays at 2.14.0, and no note has to change. Run `axiom-design:vault-update` to bring the new `vault.py` into a vault.
 
