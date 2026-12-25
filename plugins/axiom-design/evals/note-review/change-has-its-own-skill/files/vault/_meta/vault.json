@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "2.14.0",
+  "project": "bed-board",
+  "areas": [
+    "board",
+    "export"
+  ],
+  "roles": [
+    "architect",
+    "developer",
+    "operations"
+  ]
+}

@@ -1993,6 +1993,299 @@ class AnswersAndHistory(TempVault):
         self.assertTrue(any("(budget 200)" in line for line in self.findings()))
 
 
+class ReviewVault(TempVault):
+    """Helpers for a vault whose notes are under review."""
+
+    FOLDERS = {name: folder for name, folder in vault.TYPE_FOLDER.items() if name not in {"design", "part", "log"}}
+
+    def of_type(self, kind: str, name: str, body: str = "Body.\n", status: str = "proposed", **props: object) -> Path:
+        extra = "".join(f"\n{k}: {v}" for k, v in {"owner": "Alex Kim", **props}.items())
+        return note(self.root, f"{self.FOLDERS[kind]}/{name}.md", f"type: {kind}\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10{extra}", body)
+
+    def big_design(self, body: str = "Body.\n", rows: str = "", **props: str) -> None:
+        head = "status: proposed\nsummary: S.\ncreated: 2026-12-10\nowner: Alex Kim"
+        note(self.root, "50-designs/board/board.md", f"type: design\n{head}", body)
+        note(self.root, "50-designs/board/board.rows.md", f'type: part\n{head}\nparent: "[[board]]"', body)
+        note(self.root, "50-designs/board/board.log.md", 'type: log\nparent: "[[board]]"', f"# Log\n\n| ID | Date | Change | Why | Who |\n|---|---|---|---|---|\n{rows}")
+
+    def json_of(self, *argv: str) -> dict:
+        return json.loads(run(self.root, *argv, "--json")[1])
+
+
+class CommentsCommand(ReviewVault):
+    """``comments``: what is open in one note, and where the answer is recorded."""
+
+    BODY = "# A\n\n## Need\nText. %% QUESTION: Why `%%` here? %%\n\n### Detail\n%% make it\nshorter %%\n\n```text\n%% REVIEW: in code %%\n```\n\nDone. %% ANSWERED: H02 %%\n"
+
+    def test_it_lists_each_comment_and_answer_with_its_place(self):
+        path = self.of_type("requirement", "REQ-001-fast", self.BODY)
+        found = self.json_of("comments", "REQ-001-fast")
+        lines = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual([(c["kind"], c["text"], c["section"]) for c in found["comments"]], [("QUESTION", "Why `%%` here?", "Need"), ("REVIEW", "make it shorter", "Detail")])
+        self.assertEqual([(c["record"], c["section"]) for c in found["answers"]], [("H02", "Detail")])
+        for c, words in zip([*found["comments"], *found["answers"]], ("QUESTION", "make it", "ANSWERED")):
+            self.assertIn(words, lines[c["line"] - 1])
+        out = run(self.root, "comments", "REQ-001-fast")[1]
+        self.assertIn("2 open comment(s), 1 answer(s) to check", out)
+        self.assertIn("record: [[REQ-001-fast]], section History, next H01", out)
+
+    def test_lint_counts_the_same_comments_in_each_type(self):
+        for kind in ("requirement", "principle", "term", "risk", "research", "runbook", "project"):
+            with self.subTest(kind=kind):
+                self.of_type(kind, f"a-{kind}", self.BODY)
+                found = self.json_of("comments", f"a-{kind}")
+                text = "\n".join(self.lint()[1])
+                self.assertIn(f"a-{kind}.md: {len(found['comments'])} unprocessed review comment(s)", text)
+                self.assertIn(f"a-{kind}.md: {len(found['answers'])} answer(s) to check", text)
+
+    def test_code_marks_hide_no_comment_and_every_example_is_code(self):
+        real, example = "%% REVIEW: real %%", "%% REVIEW: example %%"
+        for body in (
+            f"Type ``` to open a fence.\n\n{real}\n\nClose it with ``` again.\n",
+            "Write ``a ` b`` then %% REVIEW: real, uses `x` %% and `y`.\n",
+            f"A \\` mark. {real} And another \\` mark.\n",
+            f"One ` here.\n{real}\nOne ` there.\n",
+            f"~~~\n{example}\n```\n{example}\n~~~\n{real}\n",
+            f"````text\n```\n{example}\n```\n{example}\n````\n{real}\n",
+            f"```\n{example}\n``` not a close\n{example}\n```  \n{real}\n",
+            f"> ```\n> {example}\n\n{real}\n\n```\n{example}\n```\n",
+            f"- ```\n  {example}\n\n{real}\n\n```\n{example}\n```\n",
+            f"1. Step\n\n    ```bash\n    {example}\n    ```\n\n{real}\n",
+            f"    ``` text\n\n{real}\n\n    ``` text\n",
+            f"{real}\n\n```\n{example}\n",
+            f"Use `{example}` or ``{example}`` like this. {real}\n",
+        ):
+            with self.subTest(body=body):
+                self.of_type("term", "lot", body)
+                found = self.json_of("comments", "lot")["comments"]
+                self.assertEqual([c["text"][:4] for c in found], ["real"])
+                self.assertIn("lot.md: 1 unprocessed review comment(s)", "\n".join(self.lint()[1]))
+                self.assertEqual(run(self.root, "gate", "lot", "--to", "accepted")[0], 1)
+
+    def test_an_old_kind_is_a_review_that_keeps_its_word(self):
+        self.of_type("term", "lot", "%% ACCEPT %%\n\n%% DECISION: use lots %%\n")
+        self.assertEqual([(c["kind"], c["text"]) for c in self.json_of("comments", "lot")["comments"]], [("REVIEW", "ACCEPT"), ("REVIEW", "DECISION: use lots")])
+
+    def test_a_design_and_its_part_use_the_log(self):
+        self.big_design(rows="| R09 | 2026-12-10 | A | B | C |\n| R10 | 2026-12-10 | A | B | C |\n")
+        for name in ("board", "board.rows"):
+            self.assertEqual(self.json_of("comments", name)["record"], {"note": "board.log", "section": "", "next": "R11"})
+
+    def test_history_and_a_decision_log_are_found(self):
+        self.of_type("term", "lot", "Text.\n\n## History\n\n| ID | Date | Change | Why | Who |\n|---|---|---|---|---|\n| H03 | d | c | w | A |\n")
+        self.assertEqual(self.json_of("comments", "lot")["record"], {"note": "lot", "section": "History", "next": "H04"})
+        self.of_type("decision", "ADR-001-a", "Text.\n\n## Decision log\n\n| Date | Change | Who |\n|---|---|---|\n")
+        self.assertEqual(self.json_of("comments", "ADR-001-a")["record"]["section"], "Decision log")
+        self.of_type("decision", "ADR-002-b")
+        self.assertEqual(self.json_of("comments", "ADR-002-b")["record"]["section"], "History")
+
+    def test_a_shared_term_is_managed(self):
+        path = next((self.root / "20-lexicon" / "universal").glob("*.md"))
+        path.write_text(path.read_text(encoding="utf-8") + "\n%% QUESTION: Why? %%\n", encoding="utf-8")
+        self.assertTrue(self.json_of("comments", path.stem)["managed"])
+        self.assertIn("Answer nothing here", run(self.root, "comments", path.stem)[1])
+
+    def test_the_version_changes_when_someone_saves_the_note(self):
+        path = self.of_type("term", "lot")
+        before = self.json_of("comments", "lot")["version"]
+        self.assertEqual(self.json_of("comments", "lot")["version"], before)
+        path.write_text(path.read_text(encoding="utf-8") + "\nMore.\n", encoding="utf-8")
+        self.assertNotEqual(self.json_of("comments", "lot")["version"], before)
+
+    def test_windows_line_ends_give_the_same_lines(self):
+        path = self.of_type("term", "lot", self.BODY)
+        before = self.json_of("comments", "lot")
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        after = self.json_of("comments", "lot")
+        self.assertEqual((after["comments"], after["answers"]), (before["comments"], before["answers"]))
+
+    def test_an_unclosed_comment_is_said(self):
+        self.of_type("term", "lot", "%% QUESTION: Why?\n\nText.\n")
+        self.assertIn("unclosed:", run(self.root, "comments", "lot")[1])
+
+    def test_it_refuses_a_log_and_an_unknown_note(self):
+        self.big_design()
+        self.assertEqual(run(self.root, "comments", "board.log")[0], 2)
+        self.assertEqual(run(self.root, "comments", "nothing")[0], 2)
+
+
+class GateCommand(ReviewVault):
+    """``gate``: the checks before a status change, and who may overrule them."""
+
+    def results(self, name: str, to: str = "accepted") -> dict[str, str]:
+        return {c["id"]: c["result"] for c in self.json_of("gate", name, "--to", to)["checks"]}
+
+    def test_every_note_needs_a_summary_and_an_owner_to_be_proposed(self):
+        self.of_type("requirement", "REQ-001-a", status="draft")
+        self.assertEqual(self.results("REQ-001-a", "proposed"), {"summary": "pass", "owner": "pass"})
+        note(self.root, "30-requirements/REQ-002-b.md", "type: requirement\nstatus: draft\nsummary:\nowner:\ncreated: 2026-12-10")
+        self.assertEqual(self.results("REQ-002-b", "proposed"), {"summary": "fail", "owner": "fail"})
+        self.assertEqual(run(self.root, "gate", "REQ-002-b", "--to", "proposed")[0], 1)
+        note(self.root, "20-lexicon/lot.md", "type: term\nstatus: draft\nsummary: S.\ncreated: 2026-12-10")
+        self.assertEqual(self.results("lot", "proposed"), {"summary": "pass"})  # a term has no owner
+
+    def test_an_open_comment_or_an_unchecked_answer_stops_every_type(self):
+        for kind in ("requirement", "principle", "term", "risk", "research", "runbook", "project", "decision"):
+            with self.subTest(kind=kind):
+                self.of_type(kind, f"a-{kind}", "%% QUESTION: Why? %%\n")
+                found = self.results(f"a-{kind}")
+                self.assertEqual((found["comments"], found["answers"], found["losses"]), ("fail", "pass", "ask"))
+                self.of_type(kind, f"a-{kind}", "Text. %% ANSWERED: H01 %%\n")
+                found = self.results(f"a-{kind}")
+                self.assertEqual((found["comments"], found["answers"]), ("pass", "fail"))
+
+    def test_a_design_keeps_the_checks_it_had(self):
+        self.big_design("## Open questions\n- [x] Old?\n- [ ] Who? Owner: [[stakeholders#Alex]]\n")
+        self.assertEqual(self.results("board")["open-questions"], "pass")
+        self.big_design("## Open questions\n- [ ] Who sets the order?\n- [ ] \n")
+        found = {c["id"]: c for c in self.json_of("gate", "board", "--to", "accepted")["checks"]}
+        self.assertEqual((found["open-questions"]["result"], found["facts"]["result"]), ("ask", "ask"))
+        self.assertIn("Who sets the order?", found["open-questions"]["text"])
+        self.assertEqual([k for k, c in found.items() if not c["overrule"]], ["open-questions", "losses", "facts"])
+
+    def test_open_questions_are_seen_in_any_layout(self):
+        for text, result in (
+            ("- Which unit goes first?\n- Who pays?", "ask"), ("1. Which unit goes first?", "ask"), ("- [ ] Who is the product owner of exports?", "ask"),
+            ("| Question | Owner |\n|---|---|\n| Who pays? | |", "ask"), ("Which unit goes first?", "ask"), ("- [ ] One? Owner: Alex\n- Two?", "ask"),
+            ("- [ ] Who pays?\n  - Owner: [[stakeholders#Alex]]", "pass"), ("- Who pays? (owner Alex)", "pass"), ("- [ ] Who pays? **Owner:** Alex", "pass"),
+            ("- [x] Who pays?\n- [ ]", "pass"), ("None.", "pass"), ("", "pass"),
+        ):
+            with self.subTest(text=text):
+                self.big_design(f"## Open questions\n{text}\n\n## Log\n[[board.log]]\n")
+                self.assertEqual(self.results("board")["open-questions"], result)
+
+    def test_a_design_answers_for_the_comments_in_its_parts(self):
+        self.big_design()
+        self.assertEqual(run(self.root, "gate", "board", "--to", "accepted")[0], 0)
+        part = self.root / "50-designs/board/board.rows.md"
+        clean = part.read_text(encoding="utf-8")
+        for words, failed, told in (("%% QUESTION: phones? %%", "comments", "1 open comment(s): 1 in [[board.rows]]"), ("%% ANSWERED: R02 %%", "answers", "1 in [[board.rows]]"), ("%% QUESTION: phones?", "comments", "no partner in board.rows")):
+            with self.subTest(words=words):
+                part.write_text(clean + words + "\n", encoding="utf-8")
+                code, out, _ = run(self.root, "gate", "board", "--to", "accepted")
+                self.assertEqual((code, self.results("board")[failed]), (1, "fail"))
+                self.assertIn(told, out)
+        part.write_text(clean.replace("status: proposed", "status: dropped") + "%% QUESTION: phones? %%\n", encoding="utf-8")
+        self.assertEqual(self.results("board")["comments"], "pass")
+
+    def test_done_before_accepted_needs_every_check(self):
+        for status in ("draft", "proposed", "parked"):
+            self.of_type("requirement", "REQ-001-a", "%% QUESTION: Why? %%\n", status=status)
+            self.assertEqual(self.results("REQ-001-a", "done"), self.results("REQ-001-a"))
+            self.assertEqual(run(self.root, "gate", "REQ-001-a", "--to", "done")[0], 1)
+        self.of_type("requirement", "REQ-001-a", status="accepted")
+        self.assertEqual(self.results("REQ-001-a", "done"), {})
+
+    def test_an_unknown_type_is_refused(self):
+        for kind in ("requirment", ""):
+            note(self.root, "30-requirements/REQ-001-a.md", f"type: {kind}\nstatus: proposed\nsummary: S.\nowner: Alex\ncreated: 2026-12-10")
+            code, _, err = run(self.root, "gate", "REQ-001-a", "--to", "accepted")
+            self.assertEqual(code, 2)
+            self.assertIn("which the schema does not list", err)
+
+    def test_the_version_is_the_one_that_comments_prints(self):
+        self.of_type("requirement", "REQ-001-a")
+        version = self.json_of("comments", "REQ-001-a")["version"]
+        self.assertEqual(self.json_of("gate", "REQ-001-a", "--to", "accepted")["version"], version)
+        self.assertIn(f"Version {version}.", run(self.root, "gate", "REQ-001-a", "--to", "parked")[1])
+
+    def test_a_decision_names_what_it_replaces(self):
+        self.of_type("decision", "ADR-001-a", status="accepted")
+        self.of_type("decision", "ADR-002-b", supersedes='["[[ADR-001-a]]"]')
+        self.assertIn("mark [[ADR-001-a]] as superseded", run(self.root, "gate", "ADR-002-b", "--to", "accepted")[1])
+        self.assertEqual(self.results("ADR-001-a", "superseded"), {"replaced-by": "pass"})
+        self.assertEqual(self.results("ADR-002-b", "superseded"), {"replaced-by": "ask"})
+
+    def test_a_section_must_say_more_than_its_template(self):
+        for kind, key, heading, text in (
+            ("requirement", "fit-criterion", "Fit criterion", "2 seconds or less."), ("principle", "rule", "Rule", "Say it once."),
+            ("principle", "check", "Check", "Read it aloud."), ("research", "findings", "Findings", "### One\nIt works. Confidence: verified."),
+        ):
+            template = (self.root / f"_meta/templates/{kind}.md").read_text(encoding="utf-8").split("---\n", 2)[2]
+            for body, result in ((f"## {heading}\n{text}\n", "ask"), (f"## {heading}\n\n## Next\nText.\n", "fail"), ("Text.\n", "fail"), (template, "fail")):
+                with self.subTest(kind=kind, body=body[:30]):
+                    self.of_type(kind, f"a-{kind}", body)
+                    self.assertEqual(self.results(f"a-{kind}")[key], result)
+        self.of_type("requirement", "REQ-001-a", "Text.\n")
+        code, out, _ = run(self.root, "gate", "REQ-001-a", "--to", "accepted")
+        self.assertEqual(code, 1)
+        self.assertIn("fail | fit-criterion | 'Fit criterion' is empty | may be overruled, with a reason", out)
+
+    def test_a_term_has_one_meaning_in_its_context(self):
+        self.of_type("term", "stage (deploy)", context="deploy", aliases="[step]")
+        for name, context, aliases, result in (
+            ("stage", "", "[]", "pass"), ("stage (build)", "build", "[step]", "pass"), ("stage (release)", "Deploy", "[]", "fail"), ("rollout", "deploy", "[Step]", "fail"),
+        ):
+            with self.subTest(name=name):
+                path = self.of_type("term", name, context=context, aliases=aliases)
+                self.assertEqual(self.results(name)["one-meaning"], result)
+                path.unlink()
+
+    def test_a_risk_is_filled_in(self):
+        self.of_type("risk", "RISK-001-a", "**Response:** reduce: retry three times.\n", likelihood="low", impact="high")
+        found = self.results("RISK-001-a")
+        self.assertEqual([found[k] for k in ("likelihood", "impact", "response")], ["pass"] * 3)
+        for body, result in (("**Response:**\nReduce: retry.\n\n**Trigger:** An alert.\n", "pass"), ("**Response:**\n\n**Trigger:** An alert.\n", "fail"), ("**Response**:\n\n- Reduce.\n", "pass")):
+            self.of_type("risk", "RISK-001-a", body)
+            self.assertEqual(self.results("RISK-001-a")["response"], result)
+        self.of_type("risk", "RISK-001-a", "**Response:** avoid | reduce | transfer | accept — and how.\n", likelihood="maybe")
+        found = self.results("RISK-001-a")
+        self.assertEqual([found[k] for k in ("likelihood", "impact", "response")], ["fail"] * 3)
+
+    def test_a_runbook_says_when_it_was_followed(self):
+        self.of_type("runbook", "restart", "## Verify\nThe page opens.\n")
+        self.assertEqual(self.results("restart")["followed"], "fail")
+        self.of_type("runbook", "restart", "## Verify\nThe page opens. Followed on 2026-12-10 by Alex.\n")
+        self.assertEqual(self.results("restart")["followed"], "ask")
+
+    def test_only_a_charter_needs_success_measures(self):
+        self.of_type("requirement", "REQ-001-a", status="accepted")
+        self.of_type("project", "stakeholders")
+        self.assertNotIn("success-measures", self.results("stakeholders"))
+        for items, result in (("- [[REQ-001-a]]\n- Fewer calls (needs a requirement)\n", "pass"), ("- [[REQ-001-a]]\n- Fewer calls\n", "fail"), ("1. [[REQ-001-a]]\n2. [[REQ-001-a]]\n", "pass"), ("1. Fewer calls\n", "fail"), ("- [[stakeholders]]\n", "fail"), ("", "fail")):
+            with self.subTest(items=items):
+                self.of_type("project", "charter", f"## Success measures\n{items}")
+                self.assertEqual(self.results("charter")["success-measures"], result)
+
+    def test_going_back_or_setting_aside_needs_no_check(self):
+        self.of_type("requirement", "REQ-001-a", "%% QUESTION: Why? %%\n")
+        for to in ("draft", "parked", "dropped"):
+            code, out, _ = run(self.root, "gate", "REQ-001-a", "--to", to)
+            self.assertEqual(code, 0)
+            self.assertIn("Nothing to check", out)
+
+    def test_a_note_with_a_skill_of_its_own_is_refused(self):
+        part = 'type: part\nstatus: draft\nsummary: S.\ncreated: 2026-12-10\nparent: "[[{}]]"'
+        self.big_design()
+        note(self.root, "50-designs/board/board.ux-3-content.md", part.format("board"))
+        note(self.root, "45-capabilities/alerts/alerts.md", "type: capability\nstatus: draft\ncoverage: full\nsummary: S.\ncreated: 2026-12-10")
+        note(self.root, "45-capabilities/alerts/alerts.rules.md", part.format("alerts"))
+        for kind in ("change", "epic", "task", "release"):
+            self.of_type(kind, f"a-{kind}")
+        for name, skill in (("a-change", "change"), ("a-epic", "change"), ("a-task", "change"), ("a-release", "vault-close"), ("alerts", "capability"),
+                            ("alerts.rules", "capability"), ("board.ux-3-content", "ux-flow")):
+            with self.subTest(name=name):
+                code, out, err = run(self.root, "gate", name, "--to", "accepted")
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(f"axiom-design:{skill},", err)
+
+    def test_it_refuses_what_cannot_move(self):
+        self.of_type("requirement", "REQ-001-a")
+        shared = next((self.root / "20-lexicon" / "universal").glob("*.md")).stem
+        for name, to, words in (("REQ-001-a", "proposed", "already proposed"), ("REQ-001-a", "closed", "not a status of a requirement"), (shared, "parked", "is managed"), ("nothing", "accepted", "not found")):
+            with self.subTest(name=name, to=to):
+                code, _, err = run(self.root, "gate", name, "--to", to)
+                self.assertEqual(code, 2)
+                self.assertIn(words, err)
+
+    def test_neither_command_writes(self):
+        self.of_type("requirement", "REQ-001-a", "%% QUESTION: Why? %%\n")
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        run(self.root, "comments", "REQ-001-a")
+        run(self.root, "gate", "REQ-001-a", "--to", "accepted")
+        self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
+
+
 class ProjectVault(ClosedVault):
     """Helpers for a vault with a project list in its settings."""
 

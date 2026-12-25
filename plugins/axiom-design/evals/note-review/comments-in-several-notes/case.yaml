@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: comments-in-several-notes
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Finds five comments in four notes. REQ-002: the question about the screens is answered from its Source, and the question about a phone has no answer in the vault, so it stays. The term unit gets the 24 beds in its example. The part board-layout.rows shows initials in place of the full name. Each changed note keeps an ANSWERED marker. The requirement and the term get a History section with one row each; the part gets a row in board-layout.log, and no History section. The shared term impact is managed, so it is not changed, and the reply says why.

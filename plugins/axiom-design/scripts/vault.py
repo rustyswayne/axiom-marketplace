@@ -12,6 +12,8 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
+  uv run vault.py <vault> comments <note> [--json]
+  uv run vault.py <vault> gate   <note> --to <status> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
   uv run vault.py <vault> lint
   uv run vault.py <vault> stale  [--today YYYY-MM-DD]
@@ -43,7 +45,11 @@ copy of this script, not from the copy inside a vault.
 ``repo`` names the repo and the project of the working folder, from its ``origin``. Given a change, it also
 checks that the change is built there. It runs the same from the copy inside a vault.
 
-Exit codes: 0 = ok, 1 = lint errors, 2 = bad arguments or the command could not run,
+``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
+is recorded. ``gate`` lists the checks before a status change: the script makes the ones it can, and prints the rest
+as questions. Both write nothing.
+
+Exit codes: 0 = ok, 1 = lint errors, or a check in ``gate`` that failed, 2 = bad arguments or the command could not run,
 3 = ``repo`` found no match in the settings, 4 = the change belongs to another repo.
 
 This file holds classes and functions together on purpose. It is copied into every vault
@@ -156,12 +162,14 @@ VIEWS_FOLDER = "90-views"
 SKIP_PARTS = {".obsidian", ".git", ".trash", "_meta", VIEWS_FOLDER}
 
 WIKI = re.compile(r"\[\[([^\]|#]+?)(?:#[^\]|]*?)?(?:\\?\|[^\]]*)?\]\]")  # "\|" is Obsidian's pipe inside a table; a stray "\" stays in the name
-FENCE = re.compile(r"```.*?```", re.S)
-INLINE_CODE = re.compile(r"`[^`\n]*`")
+FENCE_OPEN = re.compile(r"(?P<lead>[ \t]*(?P<quote>>)?[ \t>]*(?P<item>(?:[-*+]|\d+[.)])[ \t]+)?)(?P<mark>`{3,}(?=[^`]*$)|~{3,})")
+FENCE_CLOSE = re.compile(r"[ \t>]*(`{3,}|~{3,})\s*")
+INLINE_CODE = re.compile(r"(?<![\\`])(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")  # closed by as many backticks as opened it, on the same line
 DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}")
 STATUS_LINE = re.compile(r"^\*\*Status:\*\*", re.M)
 REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # a reviewer's comment, or the marker of an answer
 ANSWER_MARKER = re.compile(r"%%\s*ANSWERED\b")  # its comment is answered; a person has not checked the answer yet
+COMMENT_KINDS = ("QUESTION", "REVIEW", "CODE", "PROMPT")  # a comment with no kind, or an old one, is a REVIEW
 HISTORY = re.compile(r"^## History[ \t]*\n.*?(?=^## |\Z)", re.S | re.M)  # one row per answered comment
 NO_COMMENT_TYPES = {"log", "inbox"}  # a log row quotes a comment; an inbox note keeps raw words
 
@@ -228,6 +236,45 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
     return fm, body
 
 
+def fence_end(lines: list[str], at: int, m: re.Match) -> int:
+    """The line after the fenced block that opens at ``lines[at]``; ``at`` when it is no block."""
+    mark, quoted, item = m["mark"], bool(m["quote"]), bool(m["item"])
+    deep = len(m["lead"]) > 3  # four spaces make a block of text, unless a list item holds the fence
+    for i in range(at + 1, len(lines)):
+        line = lines[i]
+        indent = len(line) - len(line.lstrip(" \t"))
+        if quoted and not line.lstrip(" \t").startswith(">"):
+            return i  # the quote ended, and its fence with it
+        if not quoted and line.strip() and item and indent < len(m["lead"].expandtabs(1)):
+            return i  # so did the list item
+        if not quoted and line.strip() and deep and not indent:
+            return at
+        closes = FENCE_CLOSE.fullmatch(line)
+        if closes and closes[1][0] == mark[0] and len(closes[1]) >= len(mark) and (">" in line) == quoted:
+            return i + 1
+    return at if deep and not quoted and not item else len(lines)
+
+
+def without_fences(body: str, keep_place: bool = False) -> str:
+    """``body`` without its fenced blocks, read as Obsidian reads them. With ``keep_place``, spaces stand in for them."""
+    lines, out, i = body.split("\n"), [], 0
+    while i < len(lines):
+        m = FENCE_OPEN.match(lines[i])
+        end = fence_end(lines, i, m) if m else i
+        if end == i:
+            out.append(lines[i])
+            i += 1
+            continue
+        out += [" " * len(line) if keep_place else "" for line in lines[i:end]]
+        i = end
+    return "\n".join(out)
+
+
+def without_code(body: str, keep_place: bool = False) -> str:
+    """``body`` without its fenced blocks and its code spans. Each line keeps its number."""
+    return INLINE_CODE.sub(lambda m: " " * len(m[0]) if keep_place else "", without_fences(body, keep_place))
+
+
 def as_list(v: object) -> list[str]:
     if v is None or v == "":
         return []
@@ -260,7 +307,7 @@ class Note:
         self.tags = as_list(self.fm.get("tags"))
         self.aliases = as_list(self.fm.get("aliases"))
         self.schema = " ".join(as_list(self.fm.get("schema"))).strip()  # the template version it was made from
-        prose = INLINE_CODE.sub("", FENCE.sub("", self.body))
+        prose = without_code(self.body)
         self.prose = prose
         self.words = len(HISTORY.sub("", prose).split())  # a note is not longer because its comments were answered
         self.body_links = [t.strip() for t in WIKI.findall(prose)]  # links inside code are examples
@@ -980,7 +1027,7 @@ def task_table(kids: list[Note], v: Vault, change: Note | None = None) -> str:
 def table_faults(n: Note, kids: list[Note], v: Vault) -> list[str]:
     """How the written task table of change ``n`` differs from its task notes; empty when they agree."""
     rows: dict[str, set[str]] = {}
-    for line in FENCE.sub("", section(n, "Tasks")).splitlines():
+    for line in without_fences(section(n, "Tasks")).splitlines():
         cells = [c.strip() for c in CELL_BREAK.split(line.strip())[1:-1]]
         links = WIKI.findall(line)
         if line.lstrip().startswith("|") and len(cells) >= 4 and links:
@@ -1259,6 +1306,293 @@ def cmd_close(v: Vault, a: argparse.Namespace) -> int:
     return close_check(v, change)
 
 
+# ---- review: comments and status, in every type of note --------------------------
+def review_record(n: Note, v: Vault) -> dict[str, str]:
+    """Where a review of ``n`` is recorded: a design's log, a decision's own Decision log, or the History section."""
+    parent = next((p for p in (v.resolve(t) for t in n.rels["parent"]) if p is not None), None)
+    hub = n if n.type == "design" else parent if n.type == "part" and parent is not None and parent.type == "design" else None
+    if hub is not None:
+        log = next((x for x in v.notes if x.type == "log" and (x.name == f"{hub.name}.log" or v.resolve(" ".join(x.rels["parent"])) is hub)), None)
+        return {"note": log.name if log else f"{hub.name}.log", "section": "", "next": next_row(log.body if log else "", "R")}
+    if n.type == "decision" and re.search(r"^## Decision log\s*$", n.body, re.M):
+        return {"note": n.name, "section": "Decision log", "next": ""}  # it keeps the columns it has
+    return {"note": n.name, "section": "History", "next": next_row(section(n, "History"), "H")}
+
+
+def next_row(text: str, letter: str) -> str:
+    used = [int(m) for m in re.findall(rf"^\|\s*{letter}(\d+)\s*\|", text, re.M)]
+    return f"{letter}{max(used, default=0) + 1:02}"
+
+
+def read_comments(n: Note, v: Vault) -> dict:
+    """The open comments of ``n`` and its answers to check, each with its section and line."""
+    data = n.path.read_bytes()
+    text = data.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    body = parse_frontmatter(text)[1]
+    above = text[: len(text) - len(body)].count("\n")
+    prose = without_code(body, keep_place=True)
+    comments, answers = [], []
+    for m in REVIEW_COMMENT.finditer(prose) if n.type not in NO_COMMENT_TYPES else ():
+        headings = re.findall(r"^#{2,6} +(.+?)\s*$", prose[: m.start()], re.M)
+        place = {"section": headings[-1] if headings else "", "line": above + body.count("\n", 0, m.start()) + 1}
+        words = body[m.start() + 2 : m.end() - 2].strip()  # from the note itself: a comment can quote code
+        if ANSWER_MARKER.match(m[0]):
+            answers.append({"record": words.removeprefix("ANSWERED").lstrip(": "), **place})
+            continue
+        named = re.match(rf"({'|'.join(COMMENT_KINDS)})\b:?\s*", words)
+        comments.append({"kind": named[1] if named else "REVIEW", "text": " ".join(words[named.end() if named else 0 :].split()), **place})
+    return {
+        "note": n.name, "path": n.rel, "type": n.type, "status": n.status, "version": file_hash(data),
+        "managed": n.rel in managed_paths(v), "unclosed": n.type not in NO_COMMENT_TYPES and prose.count("%%") % 2 == 1,
+        "record": review_record(n, v), "comments": comments, "answers": answers,
+    }
+
+
+def cmd_comments(v: Vault, a: argparse.Namespace) -> int:
+    n = v.resolve(a.note)
+    if n is None:
+        print(f"not found: {a.note}", file=sys.stderr)
+        return 2
+    if n.type in NO_COMMENT_TYPES:
+        print(f"error: {n.rel} is of type '{n.type}', where a %% comment is only text. There is nothing to answer.", file=sys.stderr)
+        return 2
+    found = read_comments(n, v)
+    if a.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+        return 0
+    record = found["record"]
+    print(f"{n.name}: {n.type}, {n.status}. {len(found['comments'])} open comment(s), {len(found['answers'])} answer(s) to check. Version {found['version']}.")
+    if found["managed"]:
+        print("managed: the plugin owns this file, and the next update replaces it. Answer nothing here.")
+    else:
+        where = f"[[{record['note']}]]" + (f", section {record['section']}" if record["section"] else "")
+        print(f"record: {where}" + (f", next {record['next']}" if record["next"] else ""))
+    if found["unclosed"]:
+        print("unclosed: a %% has no partner, so the comments below may be cut wrong. Fix it first.")
+    for c in found["comments"]:
+        print(f"comment | line {c['line']} | {c['section'] or '-'} | {c['kind']} | {c['text']}")
+    for c in found["answers"]:
+        print(f"answer | line {c['line']} | {c['section'] or '-'} | {c['record'] or '-'}")
+    return 0
+
+
+STATUS_SKILLS = {"change": "change", "epic": "change", "task": "change", "release": "vault-close", "capability": "capability"}  # they move these
+UX_NOTE = re.compile(r"\.ux(-\d+-[a-z0-9-]+)?$")  # a stage of the UX flow has gates of its own
+NO_OWNER_TYPES = {"part", "term"}  # their templates have no owner
+LEVELS = ("low", "medium", "high")
+PASS, FAIL, ASK = "pass", "fail", "ask"
+
+
+@dataclass
+class Check:
+    """One check before a status change. ``ASK`` is a question no script can settle."""
+
+    id: str
+    result: str
+    text: str
+    overrule: bool = True  # False: it held before this command existed, and stays mandatory
+
+
+def written(n: Note, heading: str, v: Vault) -> str:
+    """The text under a heading, or ``""`` while it is still the template's."""
+    text = section(n, heading).strip()
+    try:
+        template = parse_frontmatter((v.root / "_meta" / "templates" / f"{n.type}.md").read_text(encoding="utf-8-sig"))[1]
+    except OSError:
+        return text
+    m = re.search(rf"^## {re.escape(heading)}\s*\n(.*?)(?=^## |\Z)", template, re.S | re.M)
+    return "" if m and text == m[1].strip() else text
+
+
+def filled_check(n: Note, heading: str, v: Vault, question: str) -> Check:
+    """A section must say something; whether it says enough is for a person."""
+    name = heading.lower().replace(" ", "-")
+    return Check(name, ASK, question) if written(n, heading, v) else Check(name, FAIL, f"'{heading}' is empty")
+
+
+LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])(?:[ \t]+|$)(?:\[(.)\](?:[ \t]+|$))?(.*)")  # its checkbox, and its words
+NAMES_OWNER = re.compile(r"\bowner\s*:\**\s*\S|\(owner\b", re.I)  # "Owner: Alex", and not a question about an owner
+
+
+def open_questions(n: Note) -> tuple[list[str], str]:
+    """The questions still open under Open questions, each with the lines below it, and any text that is in no list."""
+    items: list[str] = []
+    loose: list[str] = []
+    is_open = False
+    for line in without_code(section(n, "Open questions")).splitlines():
+        m = LIST_ITEM.match(line)
+        if m:
+            is_open = m[1] in {None, " "} and bool(m[2].strip())
+            if is_open:
+                items.append(m[2].strip())
+        elif line[:1].isspace() or not line.strip():
+            if is_open and line.strip():
+                items[-1] += f" {line.strip()}"
+        else:
+            is_open = False
+            loose.append(line.strip())
+    return items, " ".join(loose)
+
+
+def questions_check(n: Note) -> Check:
+    items, loose = open_questions(n)
+    unowned = [q for q in items if not NAMES_OWNER.search(q)]
+    if unowned:
+        return Check("open-questions", ASK, f"does each open question have an owner? These name none as 'Owner: ...': {' / '.join(unowned)}", False)
+    if loose and not re.match(r"(none|no open questions|nothing)\b", loose, re.I):
+        return Check("open-questions", ASK, "Open questions has text that is not a list. Does each question in it have an owner?", False)
+    return Check("open-questions", PASS, f"{len(items)} open question(s), each with an owner" if items else "no open question", False)
+
+
+def proposed_checks(n: Note, v: Vault) -> list[Check]:
+    out = [Check("summary", PASS if prop(n, "summary") else FAIL, "it has a summary" if prop(n, "summary") else "it has no summary")]
+    if n.type not in NO_OWNER_TYPES:
+        owner = prop(n, "owner")
+        out.append(Check("owner", PASS if owner else FAIL, f"its owner is {owner}" if owner else "it has no owner"))
+    if n.type in {"design", "part"}:
+        out.append(questions_check(n))
+    return out
+
+
+def term_check(n: Note, v: Vault) -> Check:
+    """No other term may have this name, or one of its aliases, in the same context."""
+    def names(t: Note) -> set[str]:
+        return {re.sub(r"\s*\([^)]*\)$", "", w).strip().casefold() for w in (t.name, *t.aliases)}
+
+    context = prop(n, "context").casefold()
+    same = [t for t in v.notes if t is not n and t.type == "term" and t.status not in INACTIVE
+            and prop(t, "context").casefold() == context and names(t) & names(n)]
+    if same:
+        return Check("one-meaning", FAIL, f"{', '.join(f'[[{t.name}]]' for t in same)} has the same name or alias in the same context")
+    return Check("one-meaning", PASS, "no other term has its name or an alias in the same context")
+
+
+def risk_checks(n: Note) -> list[Check]:
+    out = []
+    for key in ("likelihood", "impact"):
+        value = prop(n, key)
+        out.append(Check(key, PASS if value in LEVELS else FAIL, f"{key} is {value or 'empty'}" + ("" if value in LEVELS else f"; use {', '.join(LEVELS)}")))
+    m = re.search(r"\*\*Response:?\*\*:?(.*?)(?=^\s*\*\*|^#|\Z)", n.body, re.S | re.M)  # up to the next bold label or heading
+    response = m[1].strip() if m else ""
+    said = bool(response) and "avoid | reduce | transfer | accept" not in response  # the template's words
+    out.append(Check("response", PASS if said else FAIL, "it says how the risk is handled" if said else "its Response is not filled in"))
+    return out
+
+
+def measures_check(n: Note, v: Vault) -> Check:
+    """Each success measure of a charter links a requirement, or says that one is needed."""
+    items = re.findall(r"^(?:[-*+]|\d+[.)]) +(\S.*)$", written(n, "Success measures", v), re.M)
+    if not items:
+        return Check("success-measures", FAIL, "it lists no success measure")
+    loose = [i for i in items if not re.search(r"needs? a requirement|requirement (is )?needed", i, re.I)
+             and not any((t := v.resolve(w)) is not None and t.type == "requirement" for w in WIKI.findall(i))]
+    if loose:
+        return Check("success-measures", FAIL, f"these link no requirement, and do not say that one is needed: {' / '.join(loose)}")
+    return Check("success-measures", PASS, f"{len(items)} success measure(s), each with a requirement")
+
+
+def type_checks(n: Note, v: Vault) -> list[Check]:
+    """What one type of note needs before a person accepts it."""
+    if n.type in {"design", "part", "decision"}:
+        out = [Check("facts", ASK, "is every claim it relies on checked against documentation, source, or a quick test?", False)]
+        replaced = [r for r in (v.resolve(t) for t in n.rels["supersedes"]) if r is not None and r.status not in REPLACED]
+        if replaced:
+            out.append(Check("replaces", ASK, f"mark {', '.join(f'[[{r.name}]]' for r in replaced)} as superseded in the same step", False))
+        return out
+    if n.type == "requirement":
+        return [filled_check(n, "Fit criterion", v, "is the fit criterion a number, a test, or a check someone can run?")]
+    if n.type == "principle":
+        return [filled_check(n, "Rule", v, "can the rule be tested?"), filled_check(n, "Check", v, "does Check say how to test it?")]
+    if n.type == "term":
+        return [term_check(n, v)]
+    if n.type == "risk":
+        return risk_checks(n)
+    if n.type == "research":
+        return [filled_check(n, "Findings", v, "does each finding have evidence and a confidence?")]
+    if n.type == "runbook":
+        if re.search(r"\b\d{4}-\d{2}-\d{2}\b", section(n, "Verify")):
+            return [Check("followed", ASK, "has someone followed the steps on the date under Verify?")]
+        return [Check("followed", FAIL, "Verify does not say when someone followed the steps, as a date")]
+    if n.type == "project" and any(v.resolve(p.charter) is n for p in v.projects):
+        return [measures_check(n, v)]
+    return []
+
+
+def accepted_checks(n: Note, v: Vault) -> list[Check]:
+    # A design is accepted with its parts, so a comment in one of them is open for the design too.
+    parts = [p for p in v.notes if n.type == "design" and p.type == "part" and p.status not in INACTIVE and any(v.resolve(t) is n for t in p.rels["parent"])]
+    found = [read_comments(x, v) for x in (n, *parts)]
+    where = lambda key: ", ".join(f"{len(f[key])} in [[{f['note']}]]" for f in found if f[key]) if parts else ""  # noqa: E731
+    tell = lambda key, text: text + (f": {where(key)}" if where(key) else "")  # noqa: E731
+    open_, unread = (sum(len(f[key]) for f in found) for key in ("comments", "answers"))
+    unclosed = [f["note"] for f in found if f["unclosed"]]
+    comments = f"a %% has no partner in {', '.join(unclosed)}, so its comments cannot be read" if unclosed else tell("comments", f"{open_} open comment(s)")
+    return [
+        *proposed_checks(n, v),
+        Check("comments", FAIL if open_ or unclosed else PASS, comments),
+        Check("answers", FAIL if unread else PASS, tell("answers", f"{unread} answer(s) that a person has not checked")),
+        Check("losses", ASK, "does it replace, move, or remove something people use? Ask for a yes on each thing they lose, see move, or must redo", False),
+        *type_checks(n, v),
+    ]
+
+
+def gate_checks(n: Note, to: str, v: Vault) -> list[Check]:
+    if to == "proposed":
+        return proposed_checks(n, v)
+    if to == "accepted" or (to in FINISHED and n.status not in GATE_OPEN):  # done before it was accepted: a jump skips no check
+        return accepted_checks(n, v)
+    if to in REPLACED:
+        by = [x.name for x in v.notes if any(v.resolve(t) is n for t in x.rels["supersedes"])]
+        if by:
+            return [Check("replaced-by", PASS, f"{', '.join(f'[[{b}]]' for b in by)} replaces it", False)]
+        return [Check("replaced-by", ASK, "which note replaces it? No note names it in 'supersedes'", False)]
+    return []  # nothing is checked on the way back, aside, or out
+
+
+def status_skill(n: Note, v: Vault) -> str:
+    """The skill that moves the status of ``n`` when it is not the review's to move; else ``""``."""
+    if is_capability_part(n, v):
+        return STATUS_SKILLS["capability"]
+    return "ux-flow" if n.type == "part" and UX_NOTE.search(n.name) else STATUS_SKILLS.get(n.type, "")
+
+
+def cmd_gate(v: Vault, a: argparse.Namespace) -> int:
+    """The checks before a status change. It writes nothing: a person decides, and the skill writes."""
+    n, to = v.resolve(a.note), a.to.strip().lower()
+    if n is None:
+        print(f"not found: {a.note}", file=sys.stderr)
+        return 2
+    skill = status_skill(n, v)
+    allowed = [s for s in TYPE_STATUSES.get(n.type, SCHEMA["statuses"]) if s != n.status]
+    why = ""
+    if skill:
+        why = f"{n.name} is moved by the skill {PLUGIN_NAME}:{skill}, which has its own checks"
+    elif n.type not in TYPE_FOLDER:
+        why = f"{n.rel} has the type '{n.type or 'none'}', which the schema does not list, so its checks are not known. Correct 'type' first"
+    elif n.type in NO_SUMMARY_TYPES:
+        why = f"{n.rel} is of type '{n.type or 'none'}', which has no status"
+    elif n.rel in managed_paths(v):
+        why = f"{n.rel} is managed: the plugin owns it, and the next update replaces it"
+    elif to == n.status:
+        why = f"{n.name} is already {to}"
+    elif to not in allowed:
+        why = f"'{to}' is not a status of a {n.type}. It can move to {', '.join(allowed)}"
+    if why:
+        print(f"error: {why}.", file=sys.stderr)
+        return 2
+    checks, version = gate_checks(n, to, v), file_hash(n.path.read_bytes())
+    failed = [c for c in checks if c.result == FAIL]
+    if a.json:
+        print(json.dumps({"note": n.name, "type": n.type, "from": n.status, "to": to, "version": version, "failed": len(failed),
+                          "record": review_record(n, v), "checks": [vars(c) for c in checks]}, indent=2, ensure_ascii=False))
+        return 1 if failed else 0
+    asked = sum(c.result == ASK for c in checks)
+    print(f"{n.name}: {n.type}, {n.status} to {to}. " + (f"{len(failed)} failed, {asked} to ask, {len(checks) - len(failed) - asked} passed." if checks else "Nothing to check.") + f" Version {version}.")
+    for c in checks:
+        print(f"{c.result} | {c.id} | {c.text}" + (" | may be overruled, with a reason" if c.overrule and c.result != PASS else ""))
+    return 1 if failed else 0
+
+
 def named_notes(v: Vault, names: list[str]) -> list[Note] | None:
     """The notes with these names, or ``None`` (after saying which) when one is not in the vault."""
     found = [(name, v.resolve(name)) for name in names]
@@ -1311,8 +1645,7 @@ def cmd_lexcheck(v: Vault, a: argparse.Namespace) -> int:
         return 2
     _, body = parse_frontmatter(text)
     first_line = text.count("\n") - body.count("\n") + 1
-    keep_lines = lambda m: "\n" * m.group(0).count("\n")  # noqa: E731
-    prose = INLINE_CODE.sub("", FENCE.sub(keep_lines, body))
+    prose = without_code(body)
     terms = avoid_words(v)
     patterns = {w: word_pattern(w) for w in terms}
     hits = 0
@@ -1455,14 +1788,15 @@ def lint_body(n: Note, avoid: dict[str, str], patterns: dict[str, re.Pattern], f
         f.add("strikethrough", n, f"{n.rel}: strikethrough; put history in the log, keep the note current")
     for w in (w for w in avoid if n.type != "term" and patterns[w].search(n.prose)):
         f.add("avoided-word", n, f"{n.rel}: uses '{w}'; lexicon says use [[{avoid[w]}]]")
-    markers = [] if n.type in NO_COMMENT_TYPES else REVIEW_COMMENT.findall(n.prose)
+    prose = without_code(n.body, keep_place=True)  # taking code out could join two % signs
+    markers = [] if n.type in NO_COMMENT_TYPES else REVIEW_COMMENT.findall(prose)
     answers = sum(bool(ANSWER_MARKER.match(m)) for m in markers)
     comments = len(markers) - answers
     if answers:
         f.add("answer-to-check", n, f"{n.rel}: {answers} answer(s) to check (%% ANSWERED: ... %%); read each one, then remove its marker")
     if comments:
-        f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run the review pass in design-docs")
-    if n.type not in NO_COMMENT_TYPES and n.prose.count("%%") % 2:
+        f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run axiom-design:note-review")
+    if n.type not in NO_COMMENT_TYPES and prose.count("%%") % 2:
         f.add("unclosed-comment", n, f"{n.rel}: unclosed %% comment; the rest of the note is hidden in Obsidian")
 
 
@@ -2358,6 +2692,13 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
     s.add_argument("change", nargs="?", help="a change that must belong to this repo")
     s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
+    s = sub.add_parser("comments", help="a note's open comments and answers to check, and where they are recorded; writes nothing")
+    s.add_argument("note")
+    s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
+    s = sub.add_parser("gate", help="the checks before a note's status changes; writes nothing")
+    s.add_argument("note")
+    s.add_argument("--to", required=True, metavar="STATUS", help="the status it would move to")
+    s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
     s = sub.add_parser("add-project", help="add a project to the vault's settings; changes no note")
     s.add_argument("--name", required=True, help="the project's name: lowercase words joined with hyphens")
     s.add_argument("--charter", help="the name of its charter note (default: {name}-charter)")
@@ -2386,7 +2727,8 @@ def main(argv: list[str] | None = None) -> int:
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
             "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
-            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo}[a.cmd](v, a)
+            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo,
+            "comments": cmd_comments, "gate": cmd_gate}[a.cmd](v, a)
 
 
 if __name__ == "__main__":

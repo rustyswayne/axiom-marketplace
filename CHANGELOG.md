@@ -73,6 +73,15 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-design
 
+### 2.4.0 — 2026-12-24
+
+- **New skill `note-review`.** It answers the `%% ... %%` comments in any note, records each answer in the design's log or the note's History section, and marks it until a person has checked it. It writes nothing when someone saved the note during the pass.
+- **Accepting a note has checks for every type.** Any note needs a summary, no open comment, and no answer still to check. A note whose type has an owner needs one too. A requirement, principle, term, risk, research note, runbook, and charter get checks of their own. A person may overrule a new check by giving a reason.
+- `vault.py comments <note>` lists the open comments, the answers to check, and where to record an answer. `vault.py gate <note> --to <status>` lists the checks. Both write nothing, and take `--json` for a tool.
+- Lint, `comments`, and `gate` read code as Markdown does. A comment between two stray backtick marks is found, and an example in a `~~~` or four-backtick fence is not a comment.
+- The rules for comments and for status moved from `design-docs` to `note-review`. In a legacy vault, `design-docs` still does both.
+- The vault schema stays at 2.14.0, and no note has to change. Run `axiom-design:vault-update` to bring the new `vault.py` into a vault.
+
 ### 2.3.0 — 2026-12-24
 
 - **Add a project to a vault.** `vault-init` offers it when it finds a vault, and asks the charter questions for that project only. Underneath, `vault.py add-project` and `add-repo` write the project list in `_meta/vault.json` and change no note. They refuse while a change names no repo that `migrate` can still fill in, and never store a sign-in from an address.

@@ -91,7 +91,8 @@ Each has one right answer. Show the change in your report.
 | `the charter of project '...' ... was not found`, `names no charter` | The charter note's name in that project's `charter`. With no charter yet, one to write |
 | `'...' at the top is ignored` | Move the setting into its project's entry, then remove it from the top. Say so first when it is `allowSelfApproval: true`: it applies to no project until it is moved |
 | Another `_meta/vault.json:` error on `projects` | What the message names: a missing or repeated name, a repo with no usable address, or one repo listed twice, also under two names. A repo in two projects turns self-approval off for its changes until one entry goes |
-| `answer(s) to check` | Show each answer beside its History or log row. Remove a marker only when the person says they checked it. It is not an open comment, so do not send it to the review pass |
+| `unprocessed review comment(s)` | Which notes have them. `axiom-design:note-review` answers them |
+| `answer(s) to check` | Each answer beside its History or log row. `axiom-design:note-review` removes a marker when the person says they checked it |
 
 **Rules have a start.** Each rule names the schema version that added it, and checks only notes stamped at or after it. A finished note keeps the stamp it finished under, so a newer rule never flags it. Do not restamp a finished note to make a finding appear or go away.
 

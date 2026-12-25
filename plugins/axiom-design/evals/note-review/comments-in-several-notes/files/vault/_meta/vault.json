@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "2.14.0",
+  "project": "bed-board",
+  "areas": [
+    "board",
+    "export"
+  ],
+  "roles": [
+    "architect",
+    "developer",
+    "operations"
+  ],
+  "managed": {
+    "plugin": "axiom-design",
+    "version": "2.3.0",
+    "files": {
+      "20-lexicon/universal/impact.md": "1305fb88c5f98b46"
+    }
+  }
+}
