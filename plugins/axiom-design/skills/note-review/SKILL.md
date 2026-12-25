@@ -90,14 +90,15 @@ uv run "<skill-dir>/../../scripts/vault.py" "<vault>" gate <note> --to <status>
 | `fail` | Change nothing. Say what failed, and offer to fix what you can |
 | `ask` | Settle it: read the note, check the facts, and give your reason. A question about what people lose is the person's to answer |
 
-- **Going to `draft`, `parked`, or `dropped` has no checks.** For `parked` and `dropped`, ask for the reason when none was given.
+- **A design answers for its parts.** `gate` on a hub counts the open comments and the answers to check in its parts too, and names each part.
+- **Going to `draft`, `parked`, or `dropped` has no checks.** Going to `done` has those of `accepted` when the note was never accepted. For `parked` and `dropped`, ask for the reason when none was given.
 - **Overruling.** A check marked `may be overruled` can be overruled by a person who says so and gives a reason. Put the check and the reason in the row. The others are mandatory.
 - **What people lose gets its own yes.** Say in plain words what they lose, see move, or must redo, and ask for a yes on each. Notes that only add may be moved together. A note that replaces, moves, or removes something is always decided on its own.
 - **Read in full, or not.** A note accepted without reading every line gets `reviewed: partial`, and stays in the review queue. When the person did not say, ask once. "Mark it as read in full" sets `reviewed: full`, and gets a row, but is not a status change.
 - **A design becoming `accepted`:** settle with the person whether it is one change or several, and whether several share one goal (an epic). It is cheapest to decide here. Then hand over to `axiom-design:change`.
 - **A decision that replaces another:** set the old one to `superseded` in the same step, with a row of its own.
 
-When the checks are settled, run `comments` once more: write only when the version is the one you checked. Then write the `status` property, `reviewed` when it applies, and one row with the old and new status, why, and who decided. A note never moves to another folder when its status changes.
+`gate` prints the **version** of the note it checked. When the checks are settled, run `gate` once more. When the version differs, someone saved the note in the meantime: write nothing, say so, and check again. When it is the same, write the `status` property, `reviewed` when it applies, and one row with the old and new status, why, and who decided. A note never moves to another folder when its status changes.
 
 ## 5. Check before you report
 

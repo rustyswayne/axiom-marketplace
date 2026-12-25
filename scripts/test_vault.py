@@ -2143,6 +2143,52 @@ class GateCommand(ReviewVault):
         self.assertIn("Who sets the order?", found["open-questions"]["text"])
         self.assertEqual([k for k, c in found.items() if not c["overrule"]], ["open-questions", "losses", "facts"])
 
+    def test_open_questions_are_seen_in_any_layout(self):
+        for text, result in (
+            ("- Which unit goes first?\n- Who pays?", "ask"), ("1. Which unit goes first?", "ask"), ("- [ ] Who is the product owner of exports?", "ask"),
+            ("| Question | Owner |\n|---|---|\n| Who pays? | |", "ask"), ("Which unit goes first?", "ask"), ("- [ ] One? Owner: Alex\n- Two?", "ask"),
+            ("- [ ] Who pays?\n  - Owner: [[stakeholders#Alex]]", "pass"), ("- Who pays? (owner Alex)", "pass"), ("- [ ] Who pays? **Owner:** Alex", "pass"),
+            ("- [x] Who pays?\n- [ ]", "pass"), ("None.", "pass"), ("", "pass"),
+        ):
+            with self.subTest(text=text):
+                self.big_design(f"## Open questions\n{text}\n\n## Log\n[[board.log]]\n")
+                self.assertEqual(self.results("board")["open-questions"], result)
+
+    def test_a_design_answers_for_the_comments_in_its_parts(self):
+        self.big_design()
+        self.assertEqual(run(self.root, "gate", "board", "--to", "accepted")[0], 0)
+        part = self.root / "50-designs/board/board.rows.md"
+        clean = part.read_text(encoding="utf-8")
+        for words, failed, told in (("%% QUESTION: phones? %%", "comments", "1 open comment(s): 1 in [[board.rows]]"), ("%% ANSWERED: R02 %%", "answers", "1 in [[board.rows]]"), ("%% QUESTION: phones?", "comments", "no partner in board.rows")):
+            with self.subTest(words=words):
+                part.write_text(clean + words + "\n", encoding="utf-8")
+                code, out, _ = run(self.root, "gate", "board", "--to", "accepted")
+                self.assertEqual((code, self.results("board")[failed]), (1, "fail"))
+                self.assertIn(told, out)
+        part.write_text(clean.replace("status: proposed", "status: dropped") + "%% QUESTION: phones? %%\n", encoding="utf-8")
+        self.assertEqual(self.results("board")["comments"], "pass")
+
+    def test_done_before_accepted_needs_every_check(self):
+        for status in ("draft", "proposed", "parked"):
+            self.of_type("requirement", "REQ-001-a", "%% QUESTION: Why? %%\n", status=status)
+            self.assertEqual(self.results("REQ-001-a", "done"), self.results("REQ-001-a"))
+            self.assertEqual(run(self.root, "gate", "REQ-001-a", "--to", "done")[0], 1)
+        self.of_type("requirement", "REQ-001-a", status="accepted")
+        self.assertEqual(self.results("REQ-001-a", "done"), {})
+
+    def test_an_unknown_type_is_refused(self):
+        for kind in ("requirment", ""):
+            note(self.root, "30-requirements/REQ-001-a.md", f"type: {kind}\nstatus: proposed\nsummary: S.\nowner: Alex\ncreated: 2026-12-10")
+            code, _, err = run(self.root, "gate", "REQ-001-a", "--to", "accepted")
+            self.assertEqual(code, 2)
+            self.assertIn("which the schema does not list", err)
+
+    def test_the_version_is_the_one_that_comments_prints(self):
+        self.of_type("requirement", "REQ-001-a")
+        version = self.json_of("comments", "REQ-001-a")["version"]
+        self.assertEqual(self.json_of("gate", "REQ-001-a", "--to", "accepted")["version"], version)
+        self.assertIn(f"Version {version}.", run(self.root, "gate", "REQ-001-a", "--to", "parked")[1])
+
     def test_a_decision_names_what_it_replaces(self):
         self.of_type("decision", "ADR-001-a", status="accepted")
         self.of_type("decision", "ADR-002-b", supersedes='["[[ADR-001-a]]"]')
@@ -2179,6 +2225,9 @@ class GateCommand(ReviewVault):
         self.of_type("risk", "RISK-001-a", "**Response:** reduce: retry three times.\n", likelihood="low", impact="high")
         found = self.results("RISK-001-a")
         self.assertEqual([found[k] for k in ("likelihood", "impact", "response")], ["pass"] * 3)
+        for body, result in (("**Response:**\nReduce: retry.\n\n**Trigger:** An alert.\n", "pass"), ("**Response:**\n\n**Trigger:** An alert.\n", "fail"), ("**Response**:\n\n- Reduce.\n", "pass")):
+            self.of_type("risk", "RISK-001-a", body)
+            self.assertEqual(self.results("RISK-001-a")["response"], result)
         self.of_type("risk", "RISK-001-a", "**Response:** avoid | reduce | transfer | accept — and how.\n", likelihood="maybe")
         found = self.results("RISK-001-a")
         self.assertEqual([found[k] for k in ("likelihood", "impact", "response")], ["fail"] * 3)
@@ -2193,7 +2242,7 @@ class GateCommand(ReviewVault):
         self.of_type("requirement", "REQ-001-a", status="accepted")
         self.of_type("project", "stakeholders")
         self.assertNotIn("success-measures", self.results("stakeholders"))
-        for items, result in (("- [[REQ-001-a]]\n- Fewer calls (needs a requirement)\n", "pass"), ("- [[REQ-001-a]]\n- Fewer calls\n", "fail"), ("- [[stakeholders]]\n", "fail"), ("", "fail")):
+        for items, result in (("- [[REQ-001-a]]\n- Fewer calls (needs a requirement)\n", "pass"), ("- [[REQ-001-a]]\n- Fewer calls\n", "fail"), ("1. [[REQ-001-a]]\n2. [[REQ-001-a]]\n", "pass"), ("1. Fewer calls\n", "fail"), ("- [[stakeholders]]\n", "fail"), ("", "fail")):
             with self.subTest(items=items):
                 self.of_type("project", "charter", f"## Success measures\n{items}")
                 self.assertEqual(self.results("charter")["success-measures"], result)

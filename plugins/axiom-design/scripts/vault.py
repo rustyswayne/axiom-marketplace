@@ -1410,18 +1410,47 @@ def filled_check(n: Note, heading: str, v: Vault, question: str) -> Check:
     return Check(name, ASK, question) if written(n, heading, v) else Check(name, FAIL, f"'{heading}' is empty")
 
 
+LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])(?:[ \t]+|$)(?:\[(.)\](?:[ \t]+|$))?(.*)")  # its checkbox, and its words
+NAMES_OWNER = re.compile(r"\bowner\s*:\**\s*\S|\(owner\b", re.I)  # "Owner: Alex", and not a question about an owner
+
+
+def open_questions(n: Note) -> tuple[list[str], str]:
+    """The questions still open under Open questions, each with the lines below it, and any text that is in no list."""
+    items: list[str] = []
+    loose: list[str] = []
+    is_open = False
+    for line in without_code(section(n, "Open questions")).splitlines():
+        m = LIST_ITEM.match(line)
+        if m:
+            is_open = m[1] in {None, " "} and bool(m[2].strip())
+            if is_open:
+                items.append(m[2].strip())
+        elif line[:1].isspace() or not line.strip():
+            if is_open and line.strip():
+                items[-1] += f" {line.strip()}"
+        else:
+            is_open = False
+            loose.append(line.strip())
+    return items, " ".join(loose)
+
+
+def questions_check(n: Note) -> Check:
+    items, loose = open_questions(n)
+    unowned = [q for q in items if not NAMES_OWNER.search(q)]
+    if unowned:
+        return Check("open-questions", ASK, f"does each open question have an owner? These name none as 'Owner: ...': {' / '.join(unowned)}", False)
+    if loose and not re.match(r"(none|no open questions|nothing)\b", loose, re.I):
+        return Check("open-questions", ASK, "Open questions has text that is not a list. Does each question in it have an owner?", False)
+    return Check("open-questions", PASS, f"{len(items)} open question(s), each with an owner" if items else "no open question", False)
+
+
 def proposed_checks(n: Note, v: Vault) -> list[Check]:
     out = [Check("summary", PASS if prop(n, "summary") else FAIL, "it has a summary" if prop(n, "summary") else "it has no summary")]
     if n.type not in NO_OWNER_TYPES:
         owner = prop(n, "owner")
         out.append(Check("owner", PASS if owner else FAIL, f"its owner is {owner}" if owner else "it has no owner"))
     if n.type in {"design", "part"}:
-        items = re.findall(r"^\s*[-*] \[ \] +(\S.*)$", section(n, "Open questions"), re.M)
-        unowned = [q for q in items if not re.search(r"\bowner\b", q, re.I)]
-        if unowned:
-            out.append(Check("open-questions", ASK, f"does each open question have an owner? These name none: {' / '.join(unowned)}", False))
-        else:
-            out.append(Check("open-questions", PASS, f"{len(items)} open question(s), each with an owner", False))
+        out.append(questions_check(n))
     return out
 
 
@@ -1443,7 +1472,7 @@ def risk_checks(n: Note) -> list[Check]:
     for key in ("likelihood", "impact"):
         value = prop(n, key)
         out.append(Check(key, PASS if value in LEVELS else FAIL, f"{key} is {value or 'empty'}" + ("" if value in LEVELS else f"; use {', '.join(LEVELS)}")))
-    m = re.search(r"\*\*Response:?\*\*:?[ \t]*(.*)", n.body)
+    m = re.search(r"\*\*Response:?\*\*:?(.*?)(?=^\s*\*\*|^#|\Z)", n.body, re.S | re.M)  # up to the next bold label or heading
     response = m[1].strip() if m else ""
     said = bool(response) and "avoid | reduce | transfer | accept" not in response  # the template's words
     out.append(Check("response", PASS if said else FAIL, "it says how the risk is handled" if said else "its Response is not filled in"))
@@ -1452,7 +1481,7 @@ def risk_checks(n: Note) -> list[Check]:
 
 def measures_check(n: Note, v: Vault) -> Check:
     """Each success measure of a charter links a requirement, or says that one is needed."""
-    items = re.findall(r"^[-*] +(\S.*)$", written(n, "Success measures", v), re.M)
+    items = re.findall(r"^(?:[-*+]|\d+[.)]) +(\S.*)$", written(n, "Success measures", v), re.M)
     if not items:
         return Check("success-measures", FAIL, "it lists no success measure")
     loose = [i for i in items if not re.search(r"needs? a requirement|requirement (is )?needed", i, re.I)
@@ -1490,13 +1519,18 @@ def type_checks(n: Note, v: Vault) -> list[Check]:
 
 
 def accepted_checks(n: Note, v: Vault) -> list[Check]:
-    found = read_comments(n, v)
-    open_, unread = len(found["comments"]), len(found["answers"])
-    comments = "a %% has no partner, so its comments cannot be read" if found["unclosed"] else f"{open_} open comment(s)"
+    # A design is accepted with its parts, so a comment in one of them is open for the design too.
+    parts = [p for p in v.notes if n.type == "design" and p.type == "part" and p.status not in INACTIVE and any(v.resolve(t) is n for t in p.rels["parent"])]
+    found = [read_comments(x, v) for x in (n, *parts)]
+    where = lambda key: ", ".join(f"{len(f[key])} in [[{f['note']}]]" for f in found if f[key]) if parts else ""  # noqa: E731
+    tell = lambda key, text: text + (f": {where(key)}" if where(key) else "")  # noqa: E731
+    open_, unread = (sum(len(f[key]) for f in found) for key in ("comments", "answers"))
+    unclosed = [f["note"] for f in found if f["unclosed"]]
+    comments = f"a %% has no partner in {', '.join(unclosed)}, so its comments cannot be read" if unclosed else tell("comments", f"{open_} open comment(s)")
     return [
         *proposed_checks(n, v),
-        Check("comments", FAIL if open_ or found["unclosed"] else PASS, comments),
-        Check("answers", FAIL if unread else PASS, f"{unread} answer(s) that a person has not checked"),
+        Check("comments", FAIL if open_ or unclosed else PASS, comments),
+        Check("answers", FAIL if unread else PASS, tell("answers", f"{unread} answer(s) that a person has not checked")),
         Check("losses", ASK, "does it replace, move, or remove something people use? Ask for a yes on each thing they lose, see move, or must redo", False),
         *type_checks(n, v),
     ]
@@ -1505,7 +1539,7 @@ def accepted_checks(n: Note, v: Vault) -> list[Check]:
 def gate_checks(n: Note, to: str, v: Vault) -> list[Check]:
     if to == "proposed":
         return proposed_checks(n, v)
-    if to == "accepted":
+    if to == "accepted" or (to in FINISHED and n.status not in GATE_OPEN):  # done before it was accepted: a jump skips no check
         return accepted_checks(n, v)
     if to in REPLACED:
         by = [x.name for x in v.notes if any(v.resolve(t) is n for t in x.rels["supersedes"])]
@@ -1533,6 +1567,8 @@ def cmd_gate(v: Vault, a: argparse.Namespace) -> int:
     why = ""
     if skill:
         why = f"{n.name} is moved by the skill {PLUGIN_NAME}:{skill}, which has its own checks"
+    elif n.type not in TYPE_FOLDER:
+        why = f"{n.rel} has the type '{n.type or 'none'}', which the schema does not list, so its checks are not known. Correct 'type' first"
     elif n.type in NO_SUMMARY_TYPES:
         why = f"{n.rel} is of type '{n.type or 'none'}', which has no status"
     elif n.rel in managed_paths(v):
@@ -1544,14 +1580,14 @@ def cmd_gate(v: Vault, a: argparse.Namespace) -> int:
     if why:
         print(f"error: {why}.", file=sys.stderr)
         return 2
-    checks = gate_checks(n, to, v)
+    checks, version = gate_checks(n, to, v), file_hash(n.path.read_bytes())
     failed = [c for c in checks if c.result == FAIL]
     if a.json:
-        print(json.dumps({"note": n.name, "type": n.type, "from": n.status, "to": to, "failed": len(failed),
+        print(json.dumps({"note": n.name, "type": n.type, "from": n.status, "to": to, "version": version, "failed": len(failed),
                           "record": review_record(n, v), "checks": [vars(c) for c in checks]}, indent=2, ensure_ascii=False))
         return 1 if failed else 0
     asked = sum(c.result == ASK for c in checks)
-    print(f"{n.name}: {n.type}, {n.status} to {to}. " + (f"{len(failed)} failed, {asked} to ask, {len(checks) - len(failed) - asked} passed." if checks else "Nothing to check."))
+    print(f"{n.name}: {n.type}, {n.status} to {to}. " + (f"{len(failed)} failed, {asked} to ask, {len(checks) - len(failed) - asked} passed." if checks else "Nothing to check.") + f" Version {version}.")
     for c in checks:
         print(f"{c.result} | {c.id} | {c.text}" + (" | may be overruled, with a reason" if c.overrule and c.result != PASS else ""))
     return 1 if failed else 0
