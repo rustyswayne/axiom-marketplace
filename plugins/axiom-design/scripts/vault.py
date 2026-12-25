@@ -162,8 +162,9 @@ VIEWS_FOLDER = "90-views"
 SKIP_PARTS = {".obsidian", ".git", ".trash", "_meta", VIEWS_FOLDER}
 
 WIKI = re.compile(r"\[\[([^\]|#]+?)(?:#[^\]|]*?)?(?:\\?\|[^\]]*)?\]\]")  # "\|" is Obsidian's pipe inside a table; a stray "\" stays in the name
-FENCE = re.compile(r"```.*?```", re.S)
-INLINE_CODE = re.compile(r"`[^`\n]*`")
+FENCE_OPEN = re.compile(r"(?P<lead>[ \t]*(?P<quote>>)?[ \t>]*(?P<item>(?:[-*+]|\d+[.)])[ \t]+)?)(?P<mark>`{3,}(?=[^`]*$)|~{3,})")
+FENCE_CLOSE = re.compile(r"[ \t>]*(`{3,}|~{3,})\s*")
+INLINE_CODE = re.compile(r"(?<![\\`])(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")  # closed by as many backticks as opened it, on the same line
 DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}")
 STATUS_LINE = re.compile(r"^\*\*Status:\*\*", re.M)
 REVIEW_COMMENT = re.compile(r"%%.*?%%", re.S)  # a reviewer's comment, or the marker of an answer
@@ -235,6 +236,45 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
     return fm, body
 
 
+def fence_end(lines: list[str], at: int, m: re.Match) -> int:
+    """The line after the fenced block that opens at ``lines[at]``; ``at`` when it is no block."""
+    mark, quoted, item = m["mark"], bool(m["quote"]), bool(m["item"])
+    deep = len(m["lead"]) > 3  # four spaces make a block of text, unless a list item holds the fence
+    for i in range(at + 1, len(lines)):
+        line = lines[i]
+        indent = len(line) - len(line.lstrip(" \t"))
+        if quoted and not line.lstrip(" \t").startswith(">"):
+            return i  # the quote ended, and its fence with it
+        if not quoted and line.strip() and item and indent < len(m["lead"].expandtabs(1)):
+            return i  # so did the list item
+        if not quoted and line.strip() and deep and not indent:
+            return at
+        closes = FENCE_CLOSE.fullmatch(line)
+        if closes and closes[1][0] == mark[0] and len(closes[1]) >= len(mark) and (">" in line) == quoted:
+            return i + 1
+    return at if deep and not quoted and not item else len(lines)
+
+
+def without_fences(body: str, keep_place: bool = False) -> str:
+    """``body`` without its fenced blocks, read as Obsidian reads them. With ``keep_place``, spaces stand in for them."""
+    lines, out, i = body.split("\n"), [], 0
+    while i < len(lines):
+        m = FENCE_OPEN.match(lines[i])
+        end = fence_end(lines, i, m) if m else i
+        if end == i:
+            out.append(lines[i])
+            i += 1
+            continue
+        out += [" " * len(line) if keep_place else "" for line in lines[i:end]]
+        i = end
+    return "\n".join(out)
+
+
+def without_code(body: str, keep_place: bool = False) -> str:
+    """``body`` without its fenced blocks and its code spans. Each line keeps its number."""
+    return INLINE_CODE.sub(lambda m: " " * len(m[0]) if keep_place else "", without_fences(body, keep_place))
+
+
 def as_list(v: object) -> list[str]:
     if v is None or v == "":
         return []
@@ -267,7 +307,7 @@ class Note:
         self.tags = as_list(self.fm.get("tags"))
         self.aliases = as_list(self.fm.get("aliases"))
         self.schema = " ".join(as_list(self.fm.get("schema"))).strip()  # the template version it was made from
-        prose = INLINE_CODE.sub("", FENCE.sub("", self.body))
+        prose = without_code(self.body)
         self.prose = prose
         self.words = len(HISTORY.sub("", prose).split())  # a note is not longer because its comments were answered
         self.body_links = [t.strip() for t in WIKI.findall(prose)]  # links inside code are examples
@@ -987,7 +1027,7 @@ def task_table(kids: list[Note], v: Vault, change: Note | None = None) -> str:
 def table_faults(n: Note, kids: list[Note], v: Vault) -> list[str]:
     """How the written task table of change ``n`` differs from its task notes; empty when they agree."""
     rows: dict[str, set[str]] = {}
-    for line in FENCE.sub("", section(n, "Tasks")).splitlines():
+    for line in without_fences(section(n, "Tasks")).splitlines():
         cells = [c.strip() for c in CELL_BREAK.split(line.strip())[1:-1]]
         links = WIKI.findall(line)
         if line.lstrip().startswith("|") and len(cells) >= 4 and links:
@@ -1267,12 +1307,6 @@ def cmd_close(v: Vault, a: argparse.Namespace) -> int:
 
 
 # ---- review: comments and status, in every type of note --------------------------
-def masked(body: str) -> str:
-    """``body`` with its code blanked out, so that each character keeps its place."""
-    blank = re.compile(r"[^\n]")
-    return INLINE_CODE.sub(lambda m: " " * len(m[0]), FENCE.sub(lambda m: blank.sub(" ", m[0]), body))
-
-
 def review_record(n: Note, v: Vault) -> dict[str, str]:
     """Where a review of ``n`` is recorded: a design's log, a decision's own Decision log, or the History section."""
     parent = next((p for p in (v.resolve(t) for t in n.rels["parent"]) if p is not None), None)
@@ -1296,7 +1330,7 @@ def read_comments(n: Note, v: Vault) -> dict:
     text = data.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
     body = parse_frontmatter(text)[1]
     above = text[: len(text) - len(body)].count("\n")
-    prose = masked(body)
+    prose = without_code(body, keep_place=True)
     comments, answers = [], []
     for m in REVIEW_COMMENT.finditer(prose) if n.type not in NO_COMMENT_TYPES else ():
         headings = re.findall(r"^#{2,6} +(.+?)\s*$", prose[: m.start()], re.M)
@@ -1575,8 +1609,7 @@ def cmd_lexcheck(v: Vault, a: argparse.Namespace) -> int:
         return 2
     _, body = parse_frontmatter(text)
     first_line = text.count("\n") - body.count("\n") + 1
-    keep_lines = lambda m: "\n" * m.group(0).count("\n")  # noqa: E731
-    prose = INLINE_CODE.sub("", FENCE.sub(keep_lines, body))
+    prose = without_code(body)
     terms = avoid_words(v)
     patterns = {w: word_pattern(w) for w in terms}
     hits = 0
@@ -1719,14 +1752,15 @@ def lint_body(n: Note, avoid: dict[str, str], patterns: dict[str, re.Pattern], f
         f.add("strikethrough", n, f"{n.rel}: strikethrough; put history in the log, keep the note current")
     for w in (w for w in avoid if n.type != "term" and patterns[w].search(n.prose)):
         f.add("avoided-word", n, f"{n.rel}: uses '{w}'; lexicon says use [[{avoid[w]}]]")
-    markers = [] if n.type in NO_COMMENT_TYPES else REVIEW_COMMENT.findall(n.prose)
+    prose = without_code(n.body, keep_place=True)  # taking code out could join two % signs
+    markers = [] if n.type in NO_COMMENT_TYPES else REVIEW_COMMENT.findall(prose)
     answers = sum(bool(ANSWER_MARKER.match(m)) for m in markers)
     comments = len(markers) - answers
     if answers:
         f.add("answer-to-check", n, f"{n.rel}: {answers} answer(s) to check (%% ANSWERED: ... %%); read each one, then remove its marker")
     if comments:
         f.add("review-comment", n, f"{n.rel}: {comments} unprocessed review comment(s) (%% ... %%); run axiom-design:note-review")
-    if n.type not in NO_COMMENT_TYPES and n.prose.count("%%") % 2:
+    if n.type not in NO_COMMENT_TYPES and prose.count("%%") % 2:
         f.add("unclosed-comment", n, f"{n.rel}: unclosed %% comment; the rest of the note is hidden in Obsidian")
 
 

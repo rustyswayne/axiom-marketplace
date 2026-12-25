@@ -2038,6 +2038,30 @@ class CommentsCommand(ReviewVault):
                 self.assertIn(f"a-{kind}.md: {len(found['comments'])} unprocessed review comment(s)", text)
                 self.assertIn(f"a-{kind}.md: {len(found['answers'])} answer(s) to check", text)
 
+    def test_code_marks_hide_no_comment_and_every_example_is_code(self):
+        real, example = "%% REVIEW: real %%", "%% REVIEW: example %%"
+        for body in (
+            f"Type ``` to open a fence.\n\n{real}\n\nClose it with ``` again.\n",
+            "Write ``a ` b`` then %% REVIEW: real, uses `x` %% and `y`.\n",
+            f"A \\` mark. {real} And another \\` mark.\n",
+            f"One ` here.\n{real}\nOne ` there.\n",
+            f"~~~\n{example}\n```\n{example}\n~~~\n{real}\n",
+            f"````text\n```\n{example}\n```\n{example}\n````\n{real}\n",
+            f"```\n{example}\n``` not a close\n{example}\n```  \n{real}\n",
+            f"> ```\n> {example}\n\n{real}\n\n```\n{example}\n```\n",
+            f"- ```\n  {example}\n\n{real}\n\n```\n{example}\n```\n",
+            f"1. Step\n\n    ```bash\n    {example}\n    ```\n\n{real}\n",
+            f"    ``` text\n\n{real}\n\n    ``` text\n",
+            f"{real}\n\n```\n{example}\n",
+            f"Use `{example}` or ``{example}`` like this. {real}\n",
+        ):
+            with self.subTest(body=body):
+                self.of_type("term", "lot", body)
+                found = self.json_of("comments", "lot")["comments"]
+                self.assertEqual([c["text"][:4] for c in found], ["real"])
+                self.assertIn("lot.md: 1 unprocessed review comment(s)", "\n".join(self.lint()[1]))
+                self.assertEqual(run(self.root, "gate", "lot", "--to", "accepted")[0], 1)
+
     def test_an_old_kind_is_a_review_that_keeps_its_word(self):
         self.of_type("term", "lot", "%% ACCEPT %%\n\n%% DECISION: use lots %%\n")
         self.assertEqual([(c["kind"], c["text"]) for c in self.json_of("comments", "lot")["comments"]], [("REVIEW", "ACCEPT"), ("REVIEW", "DECISION: use lots")])
