@@ -113,19 +113,20 @@ Fix every error. Then report: the vault folder, each note written, each repo fil
 
 One vault can serve several projects, each with its own charter, repos, and settings. People, areas, and terms are shared. Everyone who shares the vault needs `axiom-design` 2.2.0 or later first: ask.
 
-1. **Ask, for the new project only:** its name (lowercase words joined with hyphens), its repo's address (default: `git remote get-url origin`), and what its charter needs: purpose, scope, success measures, and constraints. Do not ask again about people or areas that the vault already has.
-2. **Show the settings first:**
+1. **Find the vault.** `<vault>` is the `vault:` folder that step 1 printed. When this workstation has no path to it yet, ask for the folder and check it with `find_vault.py --vault "<vault folder>"`, as in step 6 of the workflow. Save the path later, in step 7 below.
+2. **Ask, for the new project only:** its name (lowercase words joined with hyphens), its repo's address (default: `git remote get-url origin`; the script removes a sign-in from it, so never show the address before that), and what its charter needs: purpose, scope, success measures, and constraints. Do not ask again about people or areas that the vault already has.
+3. **Show the settings first:**
 
    ```bash
    uv run "<skill-dir>/../../scripts/vault.py" "<vault>" add-project --name "<name>" --repo "<url>" --dry-run
    ```
 
    The first project's `repo`, `ado`, and `allowSelfApproval` move from the top of `_meta/vault.json` into its own entry. Say so. Its name is made from the vault's name: ask whether it is right, and correct it in the file afterward if not.
-3. **When it refuses, it changes nothing.** Show the message. If open changes name no repo, run `vault.py "<vault>" migrate --dry-run` with the person. `migrate` writes the vault's one repo on each of them, so first set `repo` by hand on any that belongs to the new project.
-4. **Apply it after approval:** the same command without `--dry-run`. Then write the charter it names, `10-project/{name}-charter.md`, from `project.md`, and show it before you write. The first project's charter keeps the name `charter`.
-5. **Rules for one project** name it in `projects`, for example a requirement that only the new project has. An empty `projects` covers every project.
-6. **Link its repo** with steps 5 and 6. The name in `.teamwork/project.json` is the vault's name, not the project's.
-7. **Lint and report** as in step 7.
+4. **When it refuses, it changes nothing.** Show the message. If changes name no repo, run `vault.py "<vault>" migrate --dry-run` with the person. `migrate` writes the vault's one repo on each of them, so first set `repo` by hand on any that belongs to the new project.
+5. **Apply it after approval:** the same command without `--dry-run`. Then write the charter it names, `10-project/{name}-charter.md`, from `project.md`, and show it before you write. The first project's charter keeps the name `charter`.
+6. **Rules for one project** name it in `projects`, for example a requirement that only the new project has. An empty `projects` covers every project.
+7. **Link its repo** with steps 5 and 6 of the workflow. The name in `.teamwork/project.json` is the vault's name, not the project's.
+8. **Lint and report** as in step 7 of the workflow.
 
 To add a repo to a project that the vault already has, run `add-repo --project "<name>" --repo "<url>"` in the same way. It needs no charter.
 

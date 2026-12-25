@@ -48,7 +48,7 @@ Only after the check succeeds, read the one reference that matches the first lin
 
 ## The right repo comes first
 
-A design vault can serve several repos, and a change is built in one of them. When the branch is for a change (`type: change` in the vault that `.teamwork/project.json` names), run this from the working folder before you create or check out anything. `<vault>` is the folder in the environment variable `DESIGN_DOCS_VAULT`, or in the one that `vault.setting` names.
+A design vault can serve several repos, and a change is built in one of them. When the branch is for a change (`type: change` in the vault that `.teamwork/project.json` names), run this from the working folder before you create or check out anything. `<vault>` is the folder in the environment variable that `vault.setting` names, or in `DESIGN_DOCS_VAULT` when it names none.
 
 ```bash
 uv run "<vault>/_meta/scripts/vault.py" "<vault>" repo <change>
