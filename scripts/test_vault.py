@@ -2880,6 +2880,13 @@ class CommitHook(CommitVault):
         self.assertEqual((code, err), (0, ""))
         return out.splitlines()[0].removeprefix("hook: ")
 
+    def install_older(self) -> Path:
+        """Install the hook as an earlier version would have, and return the place of its script."""
+        real = vault.hook_files
+        with mock.patch.object(vault, "hook_files", lambda common: {k: (p, b"# an older copy\n" if k == "axiom.script" else d) for k, (p, d) in real(common).items()}):
+            self.assertEqual(self.hook("install"), "installed")
+        return self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+
     def test_a_commit_in_the_clone_and_in_a_worktree_prints_the_check(self):
         self.assertEqual(self.hook("status"), "missing")
         self.assertEqual(self.hook("install"), "installed")
@@ -2968,7 +2975,7 @@ class CommitHook(CommitVault):
         self.hook("install")
         copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
         new = copy.read_bytes()
-        copy.write_bytes(b"# an older copy\n")
+        self.install_older()
         self.assertEqual(self.hook("status"), "outdated")
         self.assertEqual(copy.read_bytes(), b"# an older copy\n")
         self.assertEqual(self.hook("install"), "installed")
@@ -3007,14 +3014,14 @@ class CommitHook(CommitVault):
     def test_a_no_to_an_update_holds_until_there_is_another_version(self):
         self.hook("install")
         copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
-        copy.write_bytes(b"# an older copy\n")
+        self.install_older()
         self.assertEqual(self.hook("decline"), "kept")
         self.assertEqual(self.hook("status"), "kept")
         self.assertEqual(copy.read_bytes(), b"# an older copy\n")
         with mock.patch.object(vault, "HOOK_TEXT", vault.HOOK_TEXT + "# newer\n"):
             self.assertEqual(self.hook("status"), "outdated")
         self.assertEqual(self.hook("install"), "installed")
-        copy.write_bytes(b"# an older copy\n")
+        self.install_older()
         self.assertEqual(self.hook("status"), "outdated")  # the yes replaced the no
         self.hook("decline")
         self.assertEqual(self.hook("remove"), "missing")
@@ -3022,7 +3029,7 @@ class CommitHook(CommitVault):
     def test_a_hook_that_stops_running_after_a_no_is_reported(self):
         self.hook("install")
         copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
-        copy.write_bytes(b"# an older copy\n")
+        self.install_older()
         python = self.git("config", "axiom.python").strip()
         self.assertEqual(self.hook("decline"), "kept")
         self.git("config", "axiom.python", str(self.root / "gone"))
@@ -3045,6 +3052,22 @@ class CommitHook(CommitVault):
             self.assertFalse(self.path.exists())
             self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
             path.unlink()
+
+    def test_a_file_that_a_person_changed_or_put_there_later_is_theirs(self):
+        for name in ("hooks/post-commit", "axiom/scripts/vault.py", "axiom/schema.json"):
+            for folder in (False, True):
+                with self.subTest(name=name, folder=folder):
+                    self.assertEqual(self.hook("install"), "installed")
+                    path = self.clone / ".git" / name
+                    path.unlink()
+                    if folder:
+                        path.mkdir()
+                    else:
+                        path.write_bytes(b"mine\n")
+                    for wanted in ("status", "decline", "install", "remove"):
+                        self.assertEqual(self.hook(wanted), "other")
+                    self.assertTrue(path.is_dir() if folder else path.read_bytes() == b"mine\n")
+                    path.rmdir() if folder else path.unlink()
 
     def test_a_hook_deleted_by_hand_can_be_added_again(self):
         self.hook("install")

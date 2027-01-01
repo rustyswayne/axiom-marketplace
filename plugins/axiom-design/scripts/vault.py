@@ -1303,13 +1303,35 @@ else
 fi
 exit 0
 """
-HOOK_VAULT, HOOK_PYTHON, HOOK_HASH, HOOK_ANSWER = "axiom.vault", "axiom.python", "axiom.hook", "axiom.commitcheck"  # git settings of the clone
+HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER = "axiom.vault", "axiom.python", "axiom.commitcheck"  # git settings of the clone
 
 
-def hook_files(common: Path) -> dict[Path, bytes]:
-    """What the hook runs: its place in the clone's ``.git`` folder, and the bytes of this script and its schema."""
-    return {common / "axiom" / "scripts" / "vault.py": Path(__file__).resolve().read_bytes(),
-            common / "axiom" / SCHEMA_FILE: schema_path().read_bytes()}
+def hook_files(common: Path) -> dict[str, tuple[Path, bytes]]:
+    """Each file that install writes in the clone's ``.git`` folder: the git setting that keeps its hash, its place, and its bytes.
+
+    The hook is first, and the script is before its schema, so that remove empties the inner folder first.
+    """
+    return {"axiom.hook": (common / "hooks" / "post-commit", HOOK_TEXT.encode("utf-8")),
+            "axiom.script": (common / "axiom" / "scripts" / "vault.py", Path(__file__).resolve().read_bytes()),
+            "axiom.schema": (common / "axiom" / SCHEMA_FILE, schema_path().read_bytes())}
+
+
+def hook_owners(common: Path) -> dict[str, str]:
+    """Whose each of those files is: ``ours``, ``other``, or ``""`` when nothing is there. Only ours is ever replaced or deleted.
+
+    A file is ours when it still has the hash that install kept. A link, or a Windows junction, can lead to a file
+    that other clones share, or to nothing, so what is behind one is never ours.
+    """
+    owners, real = {}, hook_files(common.resolve())
+    for key, (path, _) in hook_files(common).items():
+        if path.resolve() != real[key][0]:
+            owners[key] = "other"
+        elif not os.path.lexists(path):
+            owners[key] = ""
+        else:
+            ours = path.is_file() and file_hash(path.read_bytes()) == git("config", "--local", "--get", key)
+            owners[key] = "ours" if ours else "other"
+    return owners
 
 
 def hook_python() -> Path:
@@ -1319,35 +1341,26 @@ def hook_python() -> Path:
 
 def hook_runs(common: Path) -> bool:
     """Whether the files and the Python that the hook needs are there."""
-    return all(copy.is_file() for copy in hook_files(common)) and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file()
+    return all(path.is_file() for path, _ in hook_files(common).values()) and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file()
 
 
 def hook_version(v: Vault, common: Path) -> str:
     """What a no to an update is about: what install would put in this clone, and whether the hook there can run."""
     state = f"{vault_setting(v)}\n{hook_runs(common)}".encode("utf-8")
-    return file_hash(b"\n".join([HOOK_TEXT.encode("utf-8"), state, *hook_files(common).values()]))
+    return file_hash(b"\n".join([state, *(data for _, data in hook_files(common).values())]))
 
 
-def hook_state(v: Vault, path: Path) -> str:
+def hook_state(v: Vault, common: Path) -> str:
     """``installed``, ``outdated`` when it runs another version of this script, reads another vault, or cannot run,
     ``kept`` when a person said no to replacing that with this version, ``declined``, ``missing``,
-    or ``other`` when the clone has a hook or a hooks folder of its own."""
-    common = path.parent.parent
-    if git("config", "--get", "core.hooksPath") or path.resolve() != common.resolve() / "hooks" / "post-commit":
-        return "other"  # a link, or a Windows junction, can lead to a file that other clones share, or to nothing
-    if any(a.resolve() != b for a, b in zip(hook_files(common), hook_files(common.resolve()))):
-        return "other"  # the same, for the folder of the script
-    ours = git("config", "--local", "--get", HOOK_HASH)
-    if not ours and any(os.path.lexists(copy) for copy in hook_files(common)):
-        return "other"  # install did not write these files, so it may not replace them
-    if not os.path.lexists(path):
+    or ``other`` when the clone has a hook, a hooks folder, or a file in the hook's place that is not ours."""
+    owners = hook_owners(common)
+    if git("config", "--get", "core.hooksPath") or "other" in owners.values():
+        return "other"
+    if not owners["axiom.hook"]:
         return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
-    written = file_hash(path.read_bytes()) if path.is_file() else ""
-    if written not in (file_hash(HOOK_TEXT.encode("utf-8")), ours):
-        return "other"  # not ours, or a person added to it
-    same = written == file_hash(HOOK_TEXT.encode("utf-8")) and hook_runs(common) and all(file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
-    same = same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v)  # the vault can have moved
-    if same:
+    same = hook_runs(common) and all(file_hash(path.read_bytes()) == file_hash(data) for path, data in hook_files(common).values())
+    if same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v):  # the vault can have moved
         return "installed"
     return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v, common) else "outdated"
 
@@ -1358,21 +1371,21 @@ def commit_hook(v: Vault, wanted: str) -> int:
     if folder is None:
         print("error: this folder is not in a git repo", file=sys.stderr)
         return 2
-    path = Path.cwd() / folder / "hooks" / "post-commit"  # not resolved: hook_state looks for a link
-    state = hook_state(v, path)
+    common = Path.cwd() / folder  # not resolved: hook_owners looks for a link
+    state = hook_state(v, common)
     if wanted == "decline" and state == "missing":
         git("config", "--local", HOOK_ANSWER, "declined")
         state = "declined"
     elif wanted == "decline" and state == "outdated":
-        git("config", "--local", HOOK_ANSWER, hook_version(v, path.parent.parent))
+        git("config", "--local", HOOK_ANSWER, hook_version(v, common))
         state = "kept"
     elif wanted == "remove" and state in ("installed", "outdated", "kept"):
-        path.unlink()
-        for copy in hook_files(path.parent.parent):  # the script comes first, so its folder is empty before its parent
-            copy.unlink(missing_ok=True)
-            with contextlib.suppress(OSError):  # a file of someone else is in it
-                copy.parent.rmdir()
-        for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_HASH, HOOK_ANSWER):
+        for key, (path, _) in hook_files(common).items():
+            path.unlink(missing_ok=True)
+            if key != "axiom.hook":
+                with contextlib.suppress(OSError):  # a file of someone else is in it
+                    path.parent.rmdir()
+        for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER, *hook_files(common)):
             git("config", "--local", "--unset", key)
         state = "missing"
     elif wanted == "install" and state != "other":
@@ -1383,21 +1396,24 @@ def commit_hook(v: Vault, wanted: str) -> int:
         if any(python.is_relative_to(Path(line[9:]).resolve()) for line in trees.splitlines() if line.startswith("worktree ")):
             print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
             return 2
-        settings = {HOOK_VAULT: vault_setting(v), HOOK_PYTHON: python.as_posix(), HOOK_HASH: file_hash(HOOK_TEXT.encode("utf-8"))}
+        settings = {HOOK_VAULT: vault_setting(v), HOOK_PYTHON: python.as_posix()}
         if any(git("config", "--local", key, value) is None for key, value in settings.items()):
             print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
             return 2
         git("config", "--local", "--unset", HOOK_ANSWER)
-        for copy, data in hook_files(path.parent.parent).items():
-            write_file(copy, data)
-        write_file(path, HOOK_TEXT.encode("utf-8"))
-        path.chmod(0o755)
+        for key, (path, data) in reversed(hook_files(common).items()):  # the hook last, when what it runs is there
+            path.unlink(missing_ok=True)  # with the old file gone, a stop halfway leaves nothing that looks like a person's
+            if git("config", "--local", key, file_hash(data)) is None:
+                print("error: git could not write this clone's settings; run --hook install again", file=sys.stderr)
+                return 2
+            write_file(path, data)
+        hook_files(common)["axiom.hook"][0].chmod(0o755)
         state = "installed"
     print(f"hook: {state}")
     if state == "outdated":
         print("It runs another version of this script, reads the vault at another path, or its files or its Python are gone. --hook install replaces them.")
     if state == "other":
-        print("This clone has its own post-commit hook, hooks folder, or files in .git/axiom, or one of them is a link. Nothing was changed. Run commit-check <change> --base before each push.")
+        print("This clone has its own post-commit hook, hooks folder, or files in .git/axiom, or one of them is a link. They are left alone. Run commit-check <change> --base before each push.")
     return 0
 
 
