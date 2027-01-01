@@ -1292,8 +1292,9 @@ HOOK_VAULT, HOOK_ANSWER = "axiom.vault", "axiom.commitcheck"  # git settings of 
 
 def hook_state(path: Path) -> str:
     """``installed``, ``declined``, ``missing``, or ``other`` when the clone has a hook or a hooks folder of its own."""
-    if git("config", "--get", "core.hooksPath") or path.is_symlink() or path.parent.is_symlink():
-        return "other"  # a link can lead to a file that other clones share, or to nothing
+    own = path.parent.parent.resolve() / "hooks" / "post-commit"
+    if git("config", "--get", "core.hooksPath") or path.resolve() != own:
+        return "other"  # a link, or a Windows junction, can lead to a file that other clones share, or to nothing
     if path.is_file():
         return "installed" if path.read_text(encoding="utf-8", errors="replace") == HOOK_TEXT else "other"
     return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"

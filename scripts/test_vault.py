@@ -2950,8 +2950,11 @@ class CommitHook(CommitVault):
         self.assertFalse(self.path.exists() or (self.clone / ".husky").exists())
 
     def link(self, path: Path, target: Path) -> None:
+        if os.name == "nt" and target.is_dir():  # a junction needs no special right, and is_symlink() does not see it
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(path), str(target)], check=True, capture_output=True)
+            return
         try:
-            path.symlink_to(target, target_is_directory=target.is_dir())
+            path.symlink_to(target)
         except OSError as exc:  # Windows asks for a right that most accounts do not have
             self.skipTest(f"no symbolic links here: {exc}")
 
