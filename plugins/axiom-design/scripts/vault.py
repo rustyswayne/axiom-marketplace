@@ -1374,8 +1374,8 @@ def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     if log is None:
         print(f"error: git cannot list the commits since {a.base or 'the last one'}; fetch it, or name another --base", file=sys.stderr)
         return 2
-    commits = [line.split(" ", 2) for line in log.splitlines()]
-    missing = [(short, subject) for full, short, subject in commits if not any(full.startswith(c) for c in named)]
+    commits = [line.split(" ", 2) for line in log.splitlines()]  # a commit with no message has two parts, or an empty third
+    missing = [(short, "".join(subject) or "(no message)") for full, short, *subject in commits if not any(full.startswith(c) for c in named)]
     if a.base:
         if not missing:
             print(f"{change_name(change)}: every commit is in a task note.")

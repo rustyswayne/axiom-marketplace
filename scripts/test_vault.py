@@ -2847,6 +2847,15 @@ class CommitCheck(CommitVault):
         self.task_note(1, "done", f'"{printed}"')
         self.assertIn("every commit is in a task note", self.check("new-column", "--base", "main")[1])
 
+    def test_a_commit_with_no_message_is_listed(self):
+        self.task_note(1, "todo")
+        self.git("commit", "-q", "--allow-empty", "--allow-empty-message", "-m", "")
+        commit = self.git("rev-parse", "--short=7", "HEAD").strip()
+        self.assertIn(f"commit {commit} has no task", self.check()[1])
+        self.assertEqual(self.check("new-column", "--base", "main")[1].splitlines()[1:], [f"{commit} (no message)"])
+        last = self.commit("Two")
+        self.assertEqual(self.check("new-column", "--base", "main")[1].splitlines()[1:], [f"{last} Two", f"{commit} (no message)"])
+
     def test_a_named_change_has_to_be_one_of_this_repo(self):
         self.change_note(name="new-page", repo="portal-web")
         self.assertEqual(self.check("new-page", "--base", "main")[0], vault.WRONG_REPO)
