@@ -79,6 +79,23 @@ Only the person can say that a change needs none. Never write that line, or inve
 git checkout -b {resolved-branch-name}
 ```
 
+### Check the notes at each commit
+
+After you make or check out the branch of a design vault's change, see whether this clone checks the change's task notes at each commit. Git runs the check, so it works in every harness. `<vault>` is as above.
+
+```bash
+uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check --hook status
+```
+
+| It prints | Do |
+|---|---|
+| `hook: installed` or `hook: declined` | Go on, and do not mention it |
+| `hook: missing` | Ask once: "Shall I add a git hook to this clone? After each commit on a change's branch it says which task note to update. It never blocks a commit." On a yes run `--hook install`, on a no `--hook decline`, in place of `--hook status` |
+| `hook: other` | The clone has hooks of its own. Change nothing, and say that the check runs before each push instead |
+| `invalid choice: 'commit-check'` | The vault's script is older. Offer `axiom-design:vault-update`, and go on |
+
+Never add the hook without that yes.
+
 ## Branch Checkout (existing)
 
 ```bash

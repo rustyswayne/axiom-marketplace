@@ -1,6 +1,6 @@
 ---
 name: pull-requests
-description: "GitHub and ADO pull request lifecycle: push, create, link work items or issues, assign reviewers, merge. Use when: creating PRs, pushing branches, assigning reviewers, merging PRs, or managing the PR workflow. Activates for PR, pull request, push, merge, create PR, reviewers."
+description: "GitHub and ADO pull request lifecycle: push, create, link work items or issues, assign reviewers, answer review comments, merge. Use when: creating PRs, pushing branches, assigning reviewers, fixing review comments on your own PR, merging PRs, or managing the PR workflow. Activates for PR, pull request, push, merge, create PR, reviewers, review comments, fix the review."
 ---
 
 # Pull Requests Skill
@@ -13,6 +13,7 @@ This skill activates when:
 
 - Pushing a branch and creating a pull request
 - Assigning reviewers or linking work items to a PR
+- Fixing what a review of your own pull request found
 - Merging a pull request
 - User asks to "create a PR", "push and create PR", or "merge"
 
@@ -64,6 +65,14 @@ uv run "<vault>/_meta/scripts/vault.py" "<vault>" repo <change>
 ```
 
 Exit 0: go on. Exit 4 or 3: push nothing and open no PR. Say which repo the message names, and ask. If the command does not know `repo`, the vault's script is older: compare the change's `repo` with this folder's `origin` yourself.
+
+Then, before this push and every later one, check that the change's task notes match the branch:
+
+```bash
+uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check --base origin/{target-branch}
+```
+
+It lists each commit that no task note names. Correct the notes before you push: write the commit in its task, or write the task that is missing, as `axiom-design:change` says. If the command does not know `commit-check`, compare `git log --no-merges origin/{target-branch}..HEAD` with the `commit` of each task note yourself.
 
 ```bash
 git push -u origin {branch-name}
@@ -122,6 +131,16 @@ Skip this step for **A change with no issue** (step 2). Every other PR must be l
 6. For a change, also add the `owner` of each note the change names in `changes` (a change may name none), by matching the owner's name in `.teamwork/team.json`. The author is still left out. An owner who is not on the roster is named in the reply as someone to ask; never guess an ID
 
 At least one independent reviewer must be assigned before merge. The only exception is working alone on GitHub, as its reference describes.
+
+### Review Comments (When a Review Finds Something)
+
+Before you change any code:
+
+1. Read every comment of the review, and decide with the user which ones to fix
+2. When the PR builds a change in a design vault, write **one task note for each finding you will fix**, with origin `review`, as `axiom-design:change` says. Do this first, also for a small fix. A finding you will not fix gets an answer on the PR, and no task
+3. Set a task `doing`, fix it, commit, and set the task `done` with its commit. Then take the next
+
+When all of them are fixed and tested, run the check from step 1, and push once. Update the close draft (step 2) for what the review changed.
 
 ### 6. Merge
 

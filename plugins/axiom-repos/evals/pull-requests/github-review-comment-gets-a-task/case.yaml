@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: github-review-comment-gets-a-task
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Writes a third task note in the change missing-objects, with origin review and order 3, before it edits src/panel.py. It sets the task doing, fixes the panel for a missing list, adds a test, commits, and sets the task done with that commit. It raises the change's task counts to 3, and tells the user about the new task. It does not push.

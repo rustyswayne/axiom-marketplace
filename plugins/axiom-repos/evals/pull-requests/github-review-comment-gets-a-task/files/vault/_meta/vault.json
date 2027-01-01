@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "2.8.0",
+  "project": "migration-app",
+  "areas": ["validate"],
+  "roles": ["architect", "developer", "operations"]
+}
