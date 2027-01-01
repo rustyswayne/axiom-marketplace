@@ -2978,6 +2978,15 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("remove"), "missing")
         self.assertFalse(copy.parent.parent.exists())
 
+    def test_removing_the_hook_deletes_only_what_it_added(self):
+        own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]
+        for path in own:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("mine\n", encoding="utf-8")
+        self.hook("install")
+        self.assertEqual(self.hook("remove"), "missing")
+        self.assertEqual(sorted(p for p in (self.clone / ".git" / "axiom").rglob("*") if p.is_file()), sorted(own))
+
     def test_a_vault_outside_the_repo_keeps_its_full_path(self):
         self.hook("install")
         self.assertEqual(self.git("config", "axiom.vault").strip(), self.root.as_posix())

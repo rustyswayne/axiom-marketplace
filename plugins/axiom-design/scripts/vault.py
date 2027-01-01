@@ -64,6 +64,7 @@ as one script (``_meta/scripts/vault.py``), so it cannot be split into modules.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -1343,7 +1344,10 @@ def commit_hook(v: Vault, wanted: str) -> int:
         state = "declined"
     elif wanted == "remove" and state in ("installed", "outdated"):
         path.unlink()
-        shutil.rmtree(path.parent.parent / "axiom", ignore_errors=True)
+        for copy in hook_files(path.parent.parent):  # the script comes first, so its folder is empty before its parent
+            copy.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):  # a file of someone else is in it
+                copy.parent.rmdir()
         for key in (HOOK_VAULT, HOOK_PYTHON):
             git("config", "--local", "--unset", key)
         state = "missing"
