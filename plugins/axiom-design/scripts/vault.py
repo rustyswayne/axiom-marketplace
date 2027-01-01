@@ -1329,6 +1329,8 @@ def hook_state(v: Vault, path: Path) -> str:
     common = path.parent.parent
     if git("config", "--get", "core.hooksPath") or path.resolve() != common.resolve() / "hooks" / "post-commit":
         return "other"  # a link, or a Windows junction, can lead to a file that other clones share, or to nothing
+    if any(a.resolve() != b for a, b in zip(hook_files(common), hook_files(common.resolve()))):
+        return "other"  # the same, for the folder of the script
     if not path.is_file():
         return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
     written = file_hash(path.read_bytes())
@@ -1386,7 +1388,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
     if state == "outdated":
         print("It runs another version of this script, reads the vault at another path, or its files or its Python are gone. --hook install replaces them.")
     if state == "other":
-        print("This clone has its own post-commit hook or hooks folder, and nothing was changed. Run commit-check <change> --base before each push.")
+        print("This clone has its own post-commit hook or hooks folder, or its .git/axiom folder is a link, and nothing was changed. Run commit-check <change> --base before each push.")
     return 0
 
 

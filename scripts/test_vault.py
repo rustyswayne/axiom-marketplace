@@ -3085,6 +3085,17 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("remove"), "other")
         self.assertTrue((shared / "post-commit").exists())
 
+    def test_a_linked_axiom_folder_is_left_alone(self):
+        shared = self.root.parent / "shared-axiom"
+        (shared / "scripts").mkdir(parents=True)
+        (shared / "scripts" / "vault.py").write_text("mine\n", encoding="utf-8")
+        self.link(self.clone / ".git" / "axiom", shared)
+        for wanted in ("status", "install", "remove"):
+            self.assertEqual(self.hook(wanted), "other")
+        self.assertEqual([p.name for p in shared.rglob("*") if p.is_file()], ["vault.py"])
+        self.assertEqual((shared / "scripts" / "vault.py").read_text(encoding="utf-8"), "mine\n")
+        self.assertFalse(self.path.exists())
+
     def test_a_no_is_remembered_and_a_later_yes_still_works(self):
         self.assertEqual(self.hook("decline"), "declined")
         self.assertEqual(self.hook("status"), "declined")
