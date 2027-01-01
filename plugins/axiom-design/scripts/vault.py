@@ -1381,11 +1381,13 @@ def folder_in_repo(v: Vault) -> str:
     return (git("rev-parse", "--show-prefix", at=v.root) or "").rstrip("/")
 
 
-def vault_here(v: Vault, folder: str) -> Vault:
-    """The copy of an embedded vault in this worktree: each worktree has the notes of its own branch."""
+def vault_here(v: Vault, folder: str) -> Vault | None:
+    """The copy of an embedded vault in this worktree: each worktree has the notes of its own branch. ``None`` when it has no copy."""
     top = git("rev-parse", "--show-toplevel")
     copy = (Path(top) / folder).resolve() if top and folder else v.root
-    return Vault(copy) if copy != v.root and (copy / VAULT_JSON).is_file() else v
+    if copy == v.root:
+        return v
+    return Vault(copy) if (copy / VAULT_JSON).is_file() else None
 
 
 def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
@@ -1393,7 +1395,11 @@ def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     if a.hook:
         return commit_hook(v, a.hook)
     folder = folder_in_repo(v)
-    v = vault_here(v, folder)
+    here = vault_here(v, folder)
+    if here is None:  # the notes of the other checkout are another branch's, and could name these commits
+        print(f"error: nothing was checked, because this branch has no vault at {folder}. Bring in the branch that has it, then check again", file=sys.stderr)
+        return NO_MATCH
+    v = here
     # Each commit that updates a note of an embedded vault would be one more that no task names, without end.
     outside = [":(top)", f":(top,exclude,literal){folder}"] if folder else []
     if a.change:

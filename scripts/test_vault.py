@@ -2924,6 +2924,18 @@ class CommitHook(CommitVault):
         self.git("add", "app.py")
         self.assertIn("no task is doing", self.git("commit", "-m", "In the main checkout"))
 
+    def test_a_worktree_with_no_copy_of_the_vault_is_never_checked_against_another(self):
+        self.embed()
+        old = self.clone.parent / "an old tree"
+        self.git("worktree", "add", "-q", "-b", "users/alex/12-old", str(old), "main")  # from before the vault
+        self.git("commit", "-q", "--allow-empty", "-m", "Old work", cwd=old)
+        self.task_note(1, "done", commit=self.git("rev-parse", "--short", "HEAD", cwd=old).strip())
+        for args in (("new-column", "--base", "main"), ("--base", "main"), ()):
+            with self.subTest(args=args):
+                code, out, err = self.check(*args, cwd=old)
+                self.assertEqual((code, out), (vault.NO_MATCH, ""))
+                self.assertIn("this branch has no vault at docs/my vault", err)
+
     def test_no_code_of_the_branch_runs_at_a_commit(self):
         self.embed()
         self.git("checkout", "-q", "12-new-column", "--ignore-other-worktrees")
