@@ -2893,6 +2893,43 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("status", cwd=tree), "installed")
         self.assertNotIn("new-column", self.git("commit", "--allow-empty", "-m", "On main"))
 
+    def embed(self) -> Path:
+        """Move the vault into the clone, commit it, and make a linked worktree on the change's branch."""
+        inside = self.clone / "docs" / "my vault"
+        shutil.copytree(self.root, inside)
+        self.root = inside
+        self.task_note(1, "todo")
+        self.git("add", "-A")
+        self.commit("The vault")
+        self.git("checkout", "-q", "--detach")
+        tree = self.clone.parent / "a tree"
+        self.git("worktree", "add", "-q", str(tree), "12-new-column")
+        return tree
+
+    def set_status(self, top: Path, status: str) -> None:
+        path = top / "docs/my vault/55-changes/new-column/tasks/new-column.t1-x.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("status: todo", f"status: {status}"), encoding="utf-8", newline="\n")
+
+    @unittest.skipUnless(shutil.which("uv"), "the hook runs vault.py with uv")
+    def test_each_worktree_is_compared_with_its_own_notes(self):
+        tree = self.embed()
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertEqual(self.git("config", "axiom.vault").strip(), "docs/my vault")
+        self.set_status(tree, "doing")  # the main checkout still says todo
+        (tree / "app.py").write_text("1\n", encoding="utf-8")
+        self.git("add", "app.py", cwd=tree)
+        self.assertIn("T3.1 doing", self.git("commit", "-m", "In the worktree", cwd=tree))
+        self.assertIn("T3.1 doing", self.check(cwd=tree)[1])  # by hand, with the path of the main checkout
+        self.git("checkout", "-q", "--detach", cwd=tree)
+        self.git("checkout", "-q", "12-new-column")
+        (self.clone / "app.py").write_text("2\n", encoding="utf-8")
+        self.git("add", "app.py")
+        self.assertIn("no task is doing", self.git("commit", "-m", "In the main checkout"))
+
+    def test_a_vault_outside_the_repo_keeps_its_full_path(self):
+        self.hook("install")
+        self.assertEqual(self.git("config", "axiom.vault").strip(), self.root.as_posix())
+
     def test_the_commit_is_made_when_the_vault_is_gone(self):
         self.hook("install")
         self.git("config", "axiom.vault", str(self.root / "gone"))

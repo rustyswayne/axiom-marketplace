@@ -1274,6 +1274,8 @@ def branch_changes(v: Vault, branch: str) -> list[Note]:
 
 # Git runs a post-commit hook after the commit is made, so it can never stop one. It ends with 0 all the same.
 # The vault's path is in the clone's own git settings, which are never committed: it differs per workstation.
+# All worktrees share those settings. A vault inside the repo is kept as a path from its top, where git runs the
+# hook, so each worktree is compared with its own notes.
 HOOK_TEXT = """#!/bin/sh
 # axiom-design: compares each commit with the change's task notes. vault.py commit-check --hook remove takes it out.
 vault=$(git config --local --get axiom.vault) || exit 0
@@ -1320,7 +1322,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         if not script.is_file() or "def commit_hook(" not in script.read_text(encoding="utf-8", errors="replace"):
             print("error: the vault's own vault.py does not have this check yet; run vault-update first", file=sys.stderr)
             return 2
-        if git("config", "--local", HOOK_VAULT, v.root.as_posix()) is None:
+        if git("config", "--local", HOOK_VAULT, folder_in_repo(v) or v.root.as_posix()) is None:
             print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
             return 2
         git("config", "--local", "--unset", HOOK_ANSWER)
@@ -1334,22 +1336,29 @@ def commit_hook(v: Vault, wanted: str) -> int:
     return 0
 
 
-def outside_vault(v: Vault) -> list[str]:
-    """The paths for ``git log`` that leave out the vault, when it is a folder of this repo; else none.
-
-    Each commit that updates a note would be one more that no task names, and the list would never be empty.
-    """
+def folder_in_repo(v: Vault) -> str:
+    """The vault's path from the top of the working folder's repo; ``""`` when it is outside it, or is the repo itself."""
     here, there = git("rev-parse", "--git-common-dir"), git("rev-parse", "--git-common-dir", at=v.root)
     if here is None or there is None or (Path.cwd() / here).resolve() != (v.root / there).resolve():
-        return []
-    folder = (git("rev-parse", "--show-prefix", at=v.root) or "").rstrip("/")
-    return [":(top)", f":(top,exclude,literal){folder}"] if folder else []
+        return ""
+    return (git("rev-parse", "--show-prefix", at=v.root) or "").rstrip("/")
+
+
+def vault_here(v: Vault, folder: str) -> Vault:
+    """The copy of an embedded vault in this worktree: each worktree has the notes of its own branch."""
+    top = git("rev-parse", "--show-toplevel")
+    copy = (Path(top) / folder).resolve() if top and folder else v.root
+    return Vault(copy) if copy != v.root and (copy / VAULT_JSON).is_file() else v
 
 
 def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     """What the commits of this branch leave to write in the task notes. It reads git and the vault, and changes no note."""
     if a.hook:
         return commit_hook(v, a.hook)
+    folder = folder_in_repo(v)
+    v = vault_here(v, folder)
+    # Each commit that updates a note of an embedded vault would be one more that no task names, without end.
+    outside = [":(top)", f":(top,exclude,literal){folder}"] if folder else []
     if a.change:
         code = cmd_repo(v, argparse.Namespace(change=a.change, origin=None), quiet=True)
         if code:
@@ -1370,7 +1379,7 @@ def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     named = [c for k in kids for value in as_list(k.fm.get("commit")) for c in COMMIT_ID.findall(value.lower())]
     span = [f"{a.base}..HEAD"] if a.base else ["HEAD^!"]  # that one commit, also when it is the first
     # COMMIT_ID reads seven characters or more, and a clone's core.abbrev can ask for fewer.
-    log = git("log", "--abbrev=7", "--no-merges", "--format=%H %h %s", *span, "--", *outside_vault(v))
+    log = git("log", "--abbrev=7", "--no-merges", "--format=%H %h %s", *span, "--", *outside)
     if log is None:
         print(f"error: git cannot list the commits since {a.base or 'the last one'}; fetch it, or name another --base", file=sys.stderr)
         return 2
