@@ -1369,7 +1369,8 @@ def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     kids = tasks_by_change(v).get(change.name, [])
     named = [c for k in kids for value in as_list(k.fm.get("commit")) for c in COMMIT_ID.findall(value.lower())]
     span = [f"{a.base}..HEAD"] if a.base else ["HEAD^!"]  # that one commit, also when it is the first
-    log = git("log", "--no-merges", "--format=%H %h %s", *span, "--", *outside_vault(v))
+    # COMMIT_ID reads seven characters or more, and a clone's core.abbrev can ask for fewer.
+    log = git("log", "--abbrev=7", "--no-merges", "--format=%H %h %s", *span, "--", *outside_vault(v))
     if log is None:
         print(f"error: git cannot list the commits since {a.base or 'the last one'}; fetch it, or name another --base", file=sys.stderr)
         return 2

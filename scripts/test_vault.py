@@ -2837,6 +2837,16 @@ class CommitCheck(CommitVault):
         self.assertIn("no open change fits the branch 'another-name'", self.check("--base", "main")[2])
         self.assertIn(commit, self.check("new-column", "--base", "main")[1])
 
+    def test_a_printed_commit_id_can_be_read_back_whatever_git_shortens_to(self):
+        self.git("config", "core.abbrev", "4")
+        self.task_note(1, "todo")
+        self.commit("One")
+        printed = self.check("new-column", "--base", "main")[1].splitlines()[1].split()[0]
+        self.assertGreaterEqual(len(printed), 7)
+        self.assertIn(f"commit {printed} has no task", self.check()[1])
+        self.task_note(1, "done", f'"{printed}"')
+        self.assertIn("every commit is in a task note", self.check("new-column", "--base", "main")[1])
+
     def test_a_named_change_has_to_be_one_of_this_repo(self):
         self.change_note(name="new-page", repo="portal-web")
         self.assertEqual(self.check("new-page", "--base", "main")[0], vault.WRONG_REPO)
