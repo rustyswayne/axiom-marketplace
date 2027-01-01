@@ -2664,6 +2664,135 @@ class WorkingRepo(ProjectVault):
         self.assertIn("repo: portal-web\n", ask().stdout)
 
 
+class CommitVault(ProjectVault):
+    """A vault with two projects, and a clone of one repo on a change's branch."""
+
+    def setUp(self):
+        super().setUp()
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL])
+        self.clone = self.root.parent / "reports-api"
+        self.clone.mkdir()
+        patch = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        patch.start()
+        self.addCleanup(patch.stop)
+        for key in [k for k in os.environ if k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")]:
+            del os.environ[key]  # a git hook sets them; the patch puts them back
+        self.git("init", "-q", "-b", "main")
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
+            self.git("config", key, value)
+        self.git("remote", "add", "origin", "https://github.com/example/reports-api")
+        self.commit("Start")
+        self.git("checkout", "-q", "-b", "12-new-column")
+        self.change_note()
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        done = subprocess.run(["git", *args], cwd=cwd or self.clone, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip() + done.stderr
+
+    def commit(self, subject: str) -> str:
+        self.git("commit", "-q", "--allow-empty", "-m", subject)
+        return self.git("rev-parse", "--short", "HEAD").strip()
+
+    def change_note(self, name: str = "new-column", repo: str = "reports-api", status: str = "in-progress", ado: str = "12") -> None:
+        note(self.root, f"55-changes/{name}/{name}.md", f'type: change\nschema: "2.14.0"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10\norder: 3\nrepo: {repo}\nado: [{ado}]')
+
+    def task_note(self, n: int, status: str, commit: str = "") -> None:
+        note(self.root, f"55-changes/new-column/tasks/new-column.t{n}-x.md",
+             f'type: task\nschema: "2.14.0"\nstatus: {status}\nsummary: S.\nparent: "[[new-column]]"\norder: {n}\norigin: plan\ncommit: {commit}\ncreated: 2026-12-10')
+
+    def check(self, *args: str, cwd: Path | None = None) -> tuple[int, str, str]:
+        with in_folder(cwd or self.clone):
+            return run(self.root, "commit-check", *args)
+
+
+@contextlib.contextmanager
+def in_folder(path: Path):
+    """Work in ``path``. Python 3.10 has no ``contextlib.chdir``."""
+    before = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
+class CommitCheck(CommitVault):
+    """``commit-check``: what the commits of a branch leave to write in the task notes."""
+
+    def test_a_task_in_hand_is_named_with_the_commit_to_write_in_it(self):
+        self.task_note(1, "doing")
+        self.task_note(2, "todo")
+        commit = self.commit("Add the column (#12)")
+        code, out, err = self.check()
+        self.assertEqual((code, err, len(out.splitlines())), (0, "", 1))
+        self.assertIn("C3 new-column: T3.1 doing.", out)
+        self.assertIn(commit, out)
+        self.assertNotIn("T3.2", out)
+
+    def test_a_commit_with_no_task_in_hand_says_so(self):
+        self.task_note(1, "done", self.commit("One"))
+        self.task_note(2, "todo")
+        self.assertEqual(self.check(), (0, "", ""))  # the newest commit is in a note
+        commit = self.commit("Fix what review found")
+        self.assertIn(f"no task is doing, so commit {commit} has no task", self.check()[1])
+
+    def test_a_change_that_has_not_started_is_named(self):
+        self.change_note(status="ready")
+        self.task_note(1, "doing")
+        self.commit("One")
+        self.assertIn("new-column is ready, and its branch has commits. Set it in-progress.", self.check()[1].splitlines()[1])
+
+    def test_the_commits_since_the_base_that_no_task_names(self):
+        self.task_note(1, "done", f'"{self.commit("One")}"')
+        self.assertIn("every commit is in a task note", self.check("--base", "main")[1])
+        second = self.commit("Two")
+        self.git("checkout", "-q", "main")
+        self.commit("On main")
+        self.git("checkout", "-q", "12-new-column")
+        self.git("merge", "-q", "--no-edit", "main")
+        code, out, _ = self.check("--base", "main")
+        self.assertEqual((code, out.splitlines()[1:]), (0, [f"{second} Two"]))  # neither the merge nor what it brought
+        self.task_note(2, "done", self.git("rev-parse", second).strip())  # a full hash counts too
+        self.assertIn("every commit is in a task note", self.check("--base", "main")[1])
+        self.assertEqual(self.check("--base", "nowhere")[0], 2)
+
+    def test_a_branch_finds_its_change_by_story_or_by_name(self):
+        self.task_note(1, "doing")
+        for branch, found in (
+            ("12-new-column", True), ("users/alex/12-column", True), ("new-column", True), ("12", True),
+            ("main", False), ("112-other", False), ("fix-12-things", False), ("12x", False),
+        ):
+            with self.subTest(branch=branch):
+                self.git("checkout", "-q", "-B", branch)
+                self.assertEqual(bool(self.check()[1]), found)
+        self.git("checkout", "-q", "--detach")
+        self.assertEqual(self.check(), (0, "", ""))
+
+    def test_an_issue_with_the_same_number_in_another_repo_is_not_this_change(self):
+        self.change_note(name="new-page", repo="portal-web")
+        self.task_note(1, "doing")
+        self.assertIn("new-column", self.check()[1])
+        self.change_note(repo="portal-web")
+        self.assertEqual(self.check(), (0, "", ""))
+
+    def test_nothing_is_said_when_the_change_is_not_certain(self):
+        self.task_note(1, "doing")
+        self.change_note(name="second")  # the same issue and repo
+        self.assertEqual(self.check(), (0, "", ""))
+        self.change_note(name="second", status="dropped")
+        self.assertTrue(self.check()[1])
+        self.git("remote", "set-url", "origin", "https://github.com/example/unknown")
+        self.assertEqual(self.check(), (0, "", ""))
+        self.assertEqual(self.check(cwd=self.root), (0, "", ""))  # no git there
+
+    def test_a_vault_with_no_project_list(self):
+        self.settings(repo="https://github.com/example/reports-api")
+        self.task_note(1, "doing")
+        self.assertIn("T3.1 doing", self.check()[1])
+
+
 class OneProject(ProjectVault):
     """The repo in ``work``, ``tasks``, and ``close --pending``, and one project with ``--project``."""
 

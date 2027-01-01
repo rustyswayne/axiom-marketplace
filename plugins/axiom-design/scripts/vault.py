@@ -12,6 +12,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
+  uv run vault.py <vault> commit-check [--base REF]
   uv run vault.py <vault> comments <note> [--json]
   uv run vault.py <vault> gate   <note> --to <status> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
@@ -44,6 +45,9 @@ copy of this script, not from the copy inside a vault.
 
 ``repo`` names the repo and the project of the working folder, from its ``origin``. Given a change, it also
 checks that the change is built there. It runs the same from the copy inside a vault.
+
+``commit-check`` compares the working folder's branch with the task notes of its change. Alone, it says what the
+newest commit leaves to write. With ``--base`` it lists each commit since there that no task names. It writes nothing.
 
 ``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
 is recorded. ``gate`` lists the checks before a status change: the script makes the ones it can, and prints the rest
@@ -1176,13 +1180,26 @@ def cmd_work(v: Vault, a: argparse.Namespace) -> int:
 NO_MATCH, WRONG_REPO = 3, 4
 
 
+def git(*args: str) -> str | None:
+    """What git prints in the working folder; ``None`` when it fails or is not there."""
+    try:
+        done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
 def working_origin() -> str:
     """The ``origin`` address of the working folder's repo; ``""`` when it has none, or git cannot say."""
-    try:
-        done = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
+    return git("remote", "get-url", "origin") or ""
+
+
+def repos_at(v: Vault, origin: str) -> tuple[str, list[tuple[Project, str]]]:
+    """The address of an origin, and each project and repo name in the vault's settings that has it. One is a match."""
+    address = repo_address(origin)
+    if address not in {repo_address(url) for url in v.repos.values()}:
+        address = repo_address(with_real_host(origin))
+    return address, [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
 
 
 def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
@@ -1193,10 +1210,7 @@ def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
         return 2
     listed = any(p.listed for p in v.projects)
     origin = working_origin() if a.origin is None else a.origin.strip()
-    address = repo_address(origin)
-    if address not in {repo_address(url) for url in v.repos.values()}:
-        address = repo_address(with_real_host(origin))
-    here = [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
+    address, here = repos_at(v, origin)
     names = ", ".join(sorted(v.repos)) or "no repo"
     if len(here) != 1 and listed:
         if here:
@@ -1223,6 +1237,64 @@ def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
             print(f"error: {change_name(change)} is built in {wanted} ({without_sign_in(v.repos[wanted])}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
             return WRONG_REPO
     print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
+    return 0
+
+
+BRANCH_STORY = re.compile(r"(?:^|/)(\d+)(?=-|$)")  # 12-new-column, or users/alex/12-new-column
+COMMIT_ID = re.compile(r"\b[0-9a-f]{7,40}\b")
+
+
+def branch_change(v: Vault, branch: str) -> Note | None:
+    """The one open change that this branch of the working folder's repo builds; ``None`` when it is not certain.
+
+    The repo matters: two repos of one vault can both have an issue 12.
+    """
+    _, here = repos_at(v, working_origin())
+    if len(here) != 1 and any(p.listed for p in v.projects):
+        return None
+    repo = here[0][1] if len(here) == 1 else ""
+    story = BRANCH_STORY.search(branch)
+    found = []
+    for n in v.notes:
+        if n.type != "change" or n.status in CLOSED or (repo and prop(n, "repo") not in ("", repo)):
+            continue
+        if branch.rsplit("/", 1)[-1] == n.name or (story and story.group(1) in as_list(n.fm.get("ado"))):
+            found.append(n)
+    return found[0] if len(found) == 1 else None
+
+
+def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
+    """What the commits of this branch leave to write in the task notes. It reads git and the vault, and writes nothing."""
+    change = branch_change(v, git("symbolic-ref", "--short", "-q", "HEAD") or "")
+    if change is None:
+        return 0
+    kids = tasks_by_change(v).get(change.name, [])
+    named = [c for k in kids for value in as_list(k.fm.get("commit")) for c in COMMIT_ID.findall(value.lower())]
+    span = [f"{a.base}..HEAD"] if a.base else ["-1", "HEAD"]
+    log = git("log", "--no-merges", "--format=%H %h %s", *span, "--")
+    if log is None:
+        print(f"error: git cannot list the commits since {a.base or 'the last one'}; fetch it, or name another --base", file=sys.stderr)
+        return 2
+    commits = [line.split(" ", 2) for line in log.splitlines()]
+    missing = [(short, subject) for full, short, subject in commits if not any(full.startswith(c) for c in named)]
+    if a.base:
+        if not missing:
+            print(f"{change_name(change)}: every commit is in a task note.")
+            return 0
+        print(f"{change_name(change)}: no task note names these commits. Write each one in its task's 'commit', or write the task that is missing.")
+        for short, subject in missing:
+            print(f"{short} {subject}")
+        return 0
+    if not missing:
+        return 0
+    commit = missing[0][0]
+    doing = [task_label(k, change) for k in kids if k.status == TASK_DOING]
+    if doing:
+        print(f"{change_name(change)}: {', '.join(doing)} {TASK_DOING}. Set the task that commit {commit} finishes to done, with that commit in its note.")
+    else:
+        print(f"{change_name(change)}: no task is {TASK_DOING}, so commit {commit} has no task. Correct the task notes now: write or start its task, then name the commit in it.")
+    if change.status != CHANGE_STARTED:
+        print(f"{change_name(change)} is {change.status}, and its branch has commits. Set it {CHANGE_STARTED}.")
     return 0
 
 
@@ -2692,6 +2764,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
     s.add_argument("change", nargs="?", help="a change that must belong to this repo")
     s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
+    s = sub.add_parser("commit-check", help="what this branch's commits leave to write in the task notes; writes nothing")
+    s.add_argument("--base", help="list each commit since this ref, such as origin/main, that no task names (default: look at the newest commit only)")
     s = sub.add_parser("comments", help="a note's open comments and answers to check, and where they are recorded; writes nothing")
     s.add_argument("note")
     s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
@@ -2727,7 +2801,7 @@ def main(argv: list[str] | None = None) -> int:
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
             "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
-            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo,
+            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo, "commit-check": cmd_commit_check,
             "comments": cmd_comments, "gate": cmd_gate}[a.cmd](v, a)
 
 
