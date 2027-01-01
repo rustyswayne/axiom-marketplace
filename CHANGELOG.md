@@ -4,6 +4,12 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 ## axiom-repos
 
+### 2.3.0 — 2027-01-01
+
+- `pull-requests` has steps for a review of your own pull request: each finding to fix gets its task note first, and then the fix. Before each push it lists the commits that no task note names.
+- `git-branching` offers once per clone to add a git hook that checks a change's task notes after each commit. A no is remembered. A clone with hooks of its own is left alone.
+- Both use `commit-check` of `axiom-design` 2.5.0, so update that plugin too.
+
 ### 2.2.0 — 2026-12-24
 
 - `git-branching` and `pull-requests` stop when a design vault's change is built in another repo, and name the right one. They ask the vault's own copy of `vault.py`, so run `axiom-design:vault-update` on the vault after the plugins are updated. A vault with one project works as before.
@@ -72,6 +78,13 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 - First release in the `axiom` marketplace.
 
 ## axiom-design
+
+### 2.5.0 — 2027-01-01
+
+- **Task notes are checked at each commit.** `vault.py commit-check` says which task a commit leaves to update, or that no task is `doing`. With `--base origin/main` it lists each commit of the branch that no task names.
+- `commit-check --hook install` adds it to a clone as a git `post-commit` hook. Git runs it, so it works in Claude Code, Codex, Copilot CLI, and Antigravity CLI, and it never blocks a commit. `--hook remove` takes it out.
+- `change` says to set a task `doing` before its first edit, and to write a review finding's note before the fix.
+- **Run `axiom-design:vault-update` on each vault.** The hook runs the vault's own copy of `vault.py`. The vault schema stays at 2.14.0, and no note has to change.
 
 ### 2.4.0 — 2026-12-24
 
