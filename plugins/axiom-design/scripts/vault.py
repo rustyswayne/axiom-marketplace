@@ -12,7 +12,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
-  uv run vault.py <vault> commit-check [--base REF | --hook status|install|decline|remove]
+  uv run vault.py <vault> commit-check [<change>] [--base REF | --hook status|install|decline|remove]
   uv run vault.py <vault> comments <note> [--json]
   uv run vault.py <vault> gate   <note> --to <status> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
@@ -47,7 +47,7 @@ copy of this script, not from the copy inside a vault.
 checks that the change is built there. It runs the same from the copy inside a vault.
 
 ``commit-check`` compares the working folder's branch with the task notes of its change. Alone, it says what the
-newest commit leaves to write. With ``--base`` it lists each commit since there that no task names. Neither writes anything. ``--hook install`` adds a
+newest commit leaves to write. With ``--base`` it lists each commit since there that no task names; name the change, so nothing is guessed. Neither writes anything. ``--hook install`` adds a
 git ``post-commit`` hook to the working folder's clone, so git runs the check after each commit, in every harness.
 
 ``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
@@ -1207,8 +1207,11 @@ def repos_at(v: Vault, origin: str) -> tuple[str, list[tuple[Project, str]]]:
     return address, [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
 
 
-def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
-    """The repo and the project of the working folder, and whether a change is built there. It never guesses."""
+def cmd_repo(v: Vault, a: argparse.Namespace, quiet: bool = False) -> int:
+    """The repo and the project of the working folder, and whether a change is built there. It never guesses.
+
+    ``quiet`` leaves out the answer, and still prints an error.
+    """
     change = v.resolve(a.change) if a.change else None
     if a.change and (not change or change.type != "change"):
         print(f"not a change: {a.change}", file=sys.stderr)
@@ -1241,7 +1244,8 @@ def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
         if wanted != repo:
             print(f"error: {change_name(change)} is built in {wanted} ({without_sign_in(v.repos[wanted])}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
             return WRONG_REPO
-    print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
+    if not quiet:
+        print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
     return 0
 
 
@@ -1249,14 +1253,14 @@ BRANCH_STORY = re.compile(r"(?:^|/)(\d+)(?=-|$)")  # 12-new-column, or users/ale
 COMMIT_ID = re.compile(r"\b[0-9a-f]{7,40}\b")
 
 
-def branch_change(v: Vault, branch: str) -> Note | None:
-    """The one open change that this branch of the working folder's repo builds; ``None`` when it is not certain.
+def branch_changes(v: Vault, branch: str) -> list[Note]:
+    """The open changes that this branch of the working folder's repo can be for. One is certain.
 
     The repo matters: two repos of one vault can both have an issue 12.
     """
     _, here = repos_at(v, working_origin())
     if len(here) != 1 and any(p.listed for p in v.projects):
-        return None
+        return []
     repo = here[0][1] if len(here) == 1 else ""
     story = BRANCH_STORY.search(branch)
     found = []
@@ -1265,7 +1269,7 @@ def branch_change(v: Vault, branch: str) -> Note | None:
             continue
         if branch.rsplit("/", 1)[-1] == n.name or (story and story.group(1) in as_list(n.fm.get("ado"))):
             found.append(n)
-    return found[0] if len(found) == 1 else None
+    return found
 
 
 # Git runs a post-commit hook after the commit is made, so it can never stop one. It ends with 0 all the same.
@@ -1326,7 +1330,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         state = "installed"
     print(f"hook: {state}")
     if state == "other":
-        print("This clone has its own post-commit hook or hooks folder, and nothing was changed. Run commit-check --base before each push.")
+        print("This clone has its own post-commit hook or hooks folder, and nothing was changed. Run commit-check <change> --base before each push.")
     return 0
 
 
@@ -1346,9 +1350,22 @@ def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     """What the commits of this branch leave to write in the task notes. It reads git and the vault, and changes no note."""
     if a.hook:
         return commit_hook(v, a.hook)
-    change = branch_change(v, git("symbolic-ref", "--short", "-q", "HEAD") or "")
-    if change is None:
-        return 0
+    if a.change:
+        code = cmd_repo(v, argparse.Namespace(change=a.change, origin=None), quiet=True)
+        if code:
+            return code
+        change = v.resolve(a.change)
+    else:
+        branch = git("symbolic-ref", "--short", "-q", "HEAD") or ""
+        found = branch_changes(v, branch)
+        if len(found) != 1:
+            if not a.base:
+                return 0  # the hook runs on every branch, and most are not for a change
+            # Silence before a push would look like a check that passed.
+            which = f"{len(found)} changes fit ({', '.join(change_name(n) for n in found)})" if found else "no open change fits"
+            print(f"error: nothing was checked, because {which} the branch '{branch or 'HEAD'}'. Name the change: commit-check <change> --base {a.base}", file=sys.stderr)
+            return NO_MATCH
+        change = found[0]
     kids = tasks_by_change(v).get(change.name, [])
     named = [c for k in kids for value in as_list(k.fm.get("commit")) for c in COMMIT_ID.findall(value.lower())]
     span = [f"{a.base}..HEAD"] if a.base else ["HEAD^!"]  # that one commit, also when it is the first
@@ -2846,6 +2863,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("change", nargs="?", help="a change that must belong to this repo")
     s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
     s = sub.add_parser("commit-check", help="what this branch's commits leave to write in the task notes; changes no note")
+    s.add_argument("change", nargs="?", help="the change the branch is for (default: found by the branch's name)")
     s = s.add_mutually_exclusive_group()
     s.add_argument("--hook", choices=("status", "install", "decline", "remove"), help="the git hook that runs the check after each commit in this clone")
     s.add_argument("--base", help="list each commit since this ref, such as origin/main, that no task names (default: look at the newest commit only)")

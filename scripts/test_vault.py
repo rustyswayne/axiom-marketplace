@@ -2825,6 +2825,23 @@ class CommitCheck(CommitVault):
         self.git("merge", "-q", "--no-edit", "main")
         self.assertEqual(self.check(), (0, "", ""))
 
+    def test_a_check_before_a_push_is_never_skipped_in_silence(self):
+        self.change_note(name="second")  # the same issue and repo
+        commit = self.commit("One")
+        code, out, err = self.check("--base", "main")
+        self.assertEqual((code, out), (vault.NO_MATCH, ""))
+        self.assertIn("2 changes fit (C3 new-column, C3 second) the branch '12-new-column'", err)
+        code, out, err = self.check("new-column", "--base", "main")
+        self.assertEqual((code, out.splitlines()[1:], err), (0, [f"{commit} One"], ""))
+        self.git("checkout", "-q", "-b", "another-name")
+        self.assertIn("no open change fits the branch 'another-name'", self.check("--base", "main")[2])
+        self.assertIn(commit, self.check("new-column", "--base", "main")[1])
+
+    def test_a_named_change_has_to_be_one_of_this_repo(self):
+        self.change_note(name="new-page", repo="portal-web")
+        self.assertEqual(self.check("new-page", "--base", "main")[0], vault.WRONG_REPO)
+        self.assertEqual(self.check("validate", "--base", "main")[0], 2)
+
     def test_a_vault_with_no_project_list(self):
         self.settings(repo="https://github.com/example/reports-api")
         self.task_note(1, "doing")

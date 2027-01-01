@@ -69,10 +69,10 @@ Exit 0: go on. Exit 4 or 3: push nothing and open no PR. Say which repo the mess
 Then, before this push and every later one, check that the change's task notes match the branch:
 
 ```bash
-uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check --base origin/{target-branch}
+uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check <change> --base origin/{target-branch}
 ```
 
-It lists each commit that no task note names. Correct the notes before you push: write the commit in its task, or write the task that is missing, as `axiom-design:change` says. If the command does not know `commit-check`, compare `git log --no-merges origin/{target-branch}..HEAD` with the `commit` of each task note yourself.
+It lists each commit that no task note names. When it ends with an error, nothing was checked: fix that first, and do not push. Correct the notes before you push: write the commit in its task, or write the task that is missing, as `axiom-design:change` says. If the command does not know `commit-check`, compare `git log --no-merges origin/{target-branch}..HEAD` with the `commit` of each task note yourself.
 
 ```bash
 git push -u origin {branch-name}
