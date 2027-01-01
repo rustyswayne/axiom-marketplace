@@ -1317,8 +1317,14 @@ def hook_python() -> Path:
     return Path(getattr(sys, "_base_executable", "") or sys.executable).resolve()
 
 
+def hook_version(v: Vault) -> str:
+    """What install would put in this clone. A no to an update holds for this version only."""
+    return file_hash(b"\n".join([HOOK_TEXT.encode("utf-8"), vault_setting(v).encode("utf-8"), *hook_files(Path()).values()]))
+
+
 def hook_state(v: Vault, path: Path) -> str:
-    """``installed``, ``outdated`` when it runs another version of this script, reads another vault, or cannot run, ``declined``, ``missing``,
+    """``installed``, ``outdated`` when it runs another version of this script, reads another vault, or cannot run,
+    ``kept`` when a person said no to replacing that with this version, ``declined``, ``missing``,
     or ``other`` when the clone has a hook or a hooks folder of its own."""
     common = path.parent.parent
     if git("config", "--get", "core.hooksPath") or path.resolve() != common.resolve() / "hooks" / "post-commit":
@@ -1330,7 +1336,9 @@ def hook_state(v: Vault, path: Path) -> str:
         return "other"  # not ours, or a person added to it
     same = written == file_hash(HOOK_TEXT.encode("utf-8")) and all(copy.is_file() and file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
     same = same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v)  # the vault can have moved
-    return "installed" if same and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file() else "outdated"
+    if same and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file():
+        return "installed"
+    return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v) else "outdated"
 
 
 def commit_hook(v: Vault, wanted: str) -> int:
@@ -1344,13 +1352,16 @@ def commit_hook(v: Vault, wanted: str) -> int:
     if wanted == "decline" and state == "missing":
         git("config", "--local", HOOK_ANSWER, "declined")
         state = "declined"
-    elif wanted == "remove" and state in ("installed", "outdated"):
+    elif wanted == "decline" and state == "outdated":
+        git("config", "--local", HOOK_ANSWER, hook_version(v))
+        state = "kept"
+    elif wanted == "remove" and state in ("installed", "outdated", "kept"):
         path.unlink()
         for copy in hook_files(path.parent.parent):  # the script comes first, so its folder is empty before its parent
             copy.unlink(missing_ok=True)
             with contextlib.suppress(OSError):  # a file of someone else is in it
                 copy.parent.rmdir()
-        for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_HASH):
+        for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_HASH, HOOK_ANSWER):
             git("config", "--local", "--unset", key)
         state = "missing"
     elif wanted == "install" and state != "other":

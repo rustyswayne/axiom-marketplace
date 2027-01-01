@@ -3004,6 +3004,21 @@ class CommitHook(CommitVault):
             self.assertEqual(self.hook(wanted), "other")
         self.assertEqual(self.path.read_text(encoding="utf-8"), edited)
 
+    def test_a_no_to_an_update_holds_until_there_is_another_version(self):
+        self.hook("install")
+        copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+        copy.write_bytes(b"# an older copy\n")
+        self.assertEqual(self.hook("decline"), "kept")
+        self.assertEqual(self.hook("status"), "kept")
+        self.assertEqual(copy.read_bytes(), b"# an older copy\n")
+        with mock.patch.object(vault, "HOOK_TEXT", vault.HOOK_TEXT + "# newer\n"):
+            self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(self.hook("install"), "installed")
+        copy.write_bytes(b"# an older copy\n")
+        self.assertEqual(self.hook("status"), "outdated")  # the yes replaced the no
+        self.hook("decline")
+        self.assertEqual(self.hook("remove"), "missing")
+
     def test_removing_the_hook_deletes_only_what_it_added(self):
         own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]
         for path in own:

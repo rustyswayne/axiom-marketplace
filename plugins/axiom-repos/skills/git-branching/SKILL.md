@@ -89,9 +89,9 @@ uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check --hook status
 
 | It prints | Do |
 |---|---|
-| `hook: installed` or `hook: declined` | Go on, and do not mention it |
+| `hook: installed`, `hook: kept`, or `hook: declined` | Go on, and do not mention it |
 | `hook: missing` | Ask once: "Shall I add a git hook to this clone? After each commit on a change's branch it says which task note to update. It never blocks a commit." On a yes run `--hook install`, on a no `--hook decline`, in place of `--hook status` |
-| `hook: outdated` | The hook runs its own copy of the check, and the vault moved or has another version, or the copy cannot run. Ask: "Shall I update the git hook in this clone to the vault's version of the check?" On a yes run `--hook install` |
+| `hook: outdated` | The hook runs its own copy of the check, and the vault moved or has another version, or the copy cannot run. Ask: "Shall I update the git hook in this clone to the vault's version of the check?" On a yes run `--hook install`, on a no `--hook decline`, which is remembered until there is another version |
 | `hook: other` | The clone has hooks of its own. Change nothing, and say that the check runs before each push instead |
 | `invalid choice: 'commit-check'` | The vault's script is older. Offer `axiom-design:vault-update`, and go on |
 
