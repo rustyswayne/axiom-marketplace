@@ -3019,6 +3019,20 @@ class CommitHook(CommitVault):
         self.hook("decline")
         self.assertEqual(self.hook("remove"), "missing")
 
+    def test_a_hook_that_stops_running_after_a_no_is_reported(self):
+        self.hook("install")
+        copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+        copy.write_bytes(b"# an older copy\n")
+        python = self.git("config", "axiom.python").strip()
+        self.assertEqual(self.hook("decline"), "kept")
+        self.git("config", "axiom.python", str(self.root / "gone"))
+        self.assertEqual(self.hook("status"), "outdated")
+        self.git("config", "axiom.python", python)
+        self.assertEqual(self.hook("status"), "kept")
+        copy.unlink()
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(self.hook("decline"), "kept")  # a no to the repair is remembered too
+
     def test_removing_the_hook_deletes_only_what_it_added(self):
         own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]
         for path in own:

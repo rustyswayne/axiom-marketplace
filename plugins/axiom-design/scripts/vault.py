@@ -1317,9 +1317,15 @@ def hook_python() -> Path:
     return Path(getattr(sys, "_base_executable", "") or sys.executable).resolve()
 
 
-def hook_version(v: Vault) -> str:
-    """What install would put in this clone. A no to an update holds for this version only."""
-    return file_hash(b"\n".join([HOOK_TEXT.encode("utf-8"), vault_setting(v).encode("utf-8"), *hook_files(Path()).values()]))
+def hook_runs(common: Path) -> bool:
+    """Whether the files and the Python that the hook needs are there."""
+    return all(copy.is_file() for copy in hook_files(common)) and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file()
+
+
+def hook_version(v: Vault, common: Path) -> str:
+    """What a no to an update is about: what install would put in this clone, and whether the hook there can run."""
+    state = f"{vault_setting(v)}\n{hook_runs(common)}".encode("utf-8")
+    return file_hash(b"\n".join([HOOK_TEXT.encode("utf-8"), state, *hook_files(common).values()]))
 
 
 def hook_state(v: Vault, path: Path) -> str:
@@ -1336,11 +1342,11 @@ def hook_state(v: Vault, path: Path) -> str:
     written = file_hash(path.read_bytes())
     if written not in (file_hash(HOOK_TEXT.encode("utf-8")), git("config", "--local", "--get", HOOK_HASH)):
         return "other"  # not ours, or a person added to it
-    same = written == file_hash(HOOK_TEXT.encode("utf-8")) and all(copy.is_file() and file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
+    same = written == file_hash(HOOK_TEXT.encode("utf-8")) and hook_runs(common) and all(file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
     same = same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v)  # the vault can have moved
-    if same and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file():
+    if same:
         return "installed"
-    return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v) else "outdated"
+    return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v, common) else "outdated"
 
 
 def commit_hook(v: Vault, wanted: str) -> int:
@@ -1355,7 +1361,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         git("config", "--local", HOOK_ANSWER, "declined")
         state = "declined"
     elif wanted == "decline" and state == "outdated":
-        git("config", "--local", HOOK_ANSWER, hook_version(v))
+        git("config", "--local", HOOK_ANSWER, hook_version(v, path.parent.parent))
         state = "kept"
     elif wanted == "remove" and state in ("installed", "outdated", "kept"):
         path.unlink()
