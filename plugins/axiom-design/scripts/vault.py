@@ -49,6 +49,7 @@ checks that the change is built there. It runs the same from the copy inside a v
 ``commit-check`` compares the working folder's branch with the task notes of its change. Alone, it says what the
 newest commit leaves to write. With ``--base`` it lists each commit since there that no task names; name the change, so nothing is guessed. Neither writes anything. ``--hook install`` adds a
 git ``post-commit`` hook to the working folder's clone, so git runs the check after each commit, in every harness.
+The hook runs a copy of this script in the clone's ``.git`` folder, so no branch can change what runs.
 
 ``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
 is recorded. ``gate`` lists the checks before a status change: the script makes the ones it can, and prints the rest
@@ -68,6 +69,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -465,10 +467,19 @@ def without_sign_in(text: str) -> str:
     return re.sub(r"^[^/\s@:]+:[^/\s]*@", "", text)  # an address with no scheme
 
 
+def program(name: str) -> str:
+    """The full path of a program, from ``PATH``. Windows would look in the working folder first, and a branch can put a ``git.exe`` there."""
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        found = shutil.which(os.path.join(folder, name)) if os.path.isabs(folder) else None
+        if found:
+            return found
+    raise FileNotFoundError(name)
+
+
 def ssh_host(host: str) -> str:
     """The real name of an SSH host, from the person's own SSH settings: ``github.com-work`` can be ``github.com``. It connects to nothing."""
     try:
-        done = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
+        done = subprocess.run([program("ssh"), "-G", host], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return host
     found = re.search(r"^hostname (\S+)$", done.stdout, re.M)
@@ -1188,7 +1199,7 @@ def git(*args: str, at: Path | None = None) -> str | None:
     if at is not None:  # a git hook names its own repo in these, and they would win over the folder
         env = {k: val for k, val in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR")}
     try:
-        done = subprocess.run(["git", *args], cwd=at, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        done = subprocess.run([program("git"), *args], cwd=at, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -1273,31 +1284,50 @@ def branch_changes(v: Vault, branch: str) -> list[Note]:
 
 
 # Git runs a post-commit hook after the commit is made, so it can never stop one. It ends with 0 all the same.
-# The vault's path is in the clone's own git settings, which are never committed: it differs per workstation.
+# It runs no code of the branch that is checked out: install copies this script and its schema into the clone's .git
+# folder, which no branch can change, and the hook runs that copy. It does not use uv, which reads settings, and the
+# Python to use, from the working folder. "-I" keeps Python from loading modules from there.
+# The paths are in the clone's own git settings, which are never committed: they differ per workstation.
 # All worktrees share those settings. A vault inside the repo is kept as a path from its top, where git runs the
-# hook, so each worktree is compared with its own notes.
+# hook, so each worktree is compared with its own notes. The vault is only read.
 HOOK_TEXT = """#!/bin/sh
 # axiom-design: compares each commit with the change's task notes. vault.py commit-check --hook remove takes it out.
 vault=$(git config --local --get axiom.vault) || exit 0
-script="$vault/_meta/scripts/vault.py"
-if [ -f "$script" ] && command -v uv >/dev/null 2>&1; then
-  uv run --quiet "$script" "$vault" commit-check || echo "axiom: the task notes were not checked."
+python=$(git config --local --get axiom.python)
+script="$(git rev-parse --git-common-dir)/axiom/scripts/vault.py"
+if [ -f "$vault/_meta/vault.json" ] && [ -f "$script" ] && [ -f "$python" ]; then
+  "$python" -I "$script" "$vault" commit-check || echo "axiom: the task notes were not checked."
 else
-  echo "axiom: the task notes were not checked, because the vault or uv was not found."
+  echo "axiom: the task notes were not checked, because the vault, the script, or Python was not found."
 fi
 exit 0
 """
-HOOK_VAULT, HOOK_ANSWER = "axiom.vault", "axiom.commitcheck"  # git settings of the clone
+HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER = "axiom.vault", "axiom.python", "axiom.commitcheck"  # git settings of the clone
+
+
+def hook_files(common: Path) -> dict[Path, bytes]:
+    """What the hook runs: its place in the clone's ``.git`` folder, and the bytes of this script and its schema."""
+    return {common / "axiom" / "scripts" / "vault.py": Path(__file__).resolve().read_bytes(),
+            common / "axiom" / SCHEMA_FILE: schema_path().read_bytes()}
+
+
+def hook_python() -> Path:
+    """The Python behind this one. ``uv run`` can use a temporary environment, which uv may delete later."""
+    return Path(getattr(sys, "_base_executable", "") or sys.executable).resolve()
 
 
 def hook_state(path: Path) -> str:
-    """``installed``, ``declined``, ``missing``, or ``other`` when the clone has a hook or a hooks folder of its own."""
-    own = path.parent.parent.resolve() / "hooks" / "post-commit"
-    if git("config", "--get", "core.hooksPath") or path.resolve() != own:
+    """``installed``, ``outdated`` when it runs another version of this script or cannot run, ``declined``, ``missing``,
+    or ``other`` when the clone has a hook or a hooks folder of its own."""
+    common = path.parent.parent
+    if git("config", "--get", "core.hooksPath") or path.resolve() != common.resolve() / "hooks" / "post-commit":
         return "other"  # a link, or a Windows junction, can lead to a file that other clones share, or to nothing
-    if path.is_file():
-        return "installed" if path.read_text(encoding="utf-8", errors="replace") == HOOK_TEXT else "other"
-    return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
+    if not path.is_file():
+        return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
+    if path.read_text(encoding="utf-8", errors="replace") != HOOK_TEXT:
+        return "other"
+    same = all(copy.is_file() and file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
+    return "installed" if same and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file() else "outdated"
 
 
 def commit_hook(v: Vault, wanted: str) -> int:
@@ -1311,27 +1341,33 @@ def commit_hook(v: Vault, wanted: str) -> int:
     if wanted == "decline" and state == "missing":
         git("config", "--local", HOOK_ANSWER, "declined")
         state = "declined"
-    elif wanted == "remove" and state == "installed":
+    elif wanted == "remove" and state in ("installed", "outdated"):
         path.unlink()
-        git("config", "--local", "--unset", HOOK_VAULT)
+        shutil.rmtree(path.parent.parent / "axiom", ignore_errors=True)
+        for key in (HOOK_VAULT, HOOK_PYTHON):
+            git("config", "--local", "--unset", key)
         state = "missing"
     elif wanted == "install" and state != "other":
         if len(repos_at(v, working_origin())[1]) != 1 and any(p.listed for p in v.projects):
             print(f"error: this folder's repo is not in {VAULT_JSON}, so it has no changes to check", file=sys.stderr)
             return NO_MATCH
-        script = v.root / "_meta" / "scripts" / "vault.py"
-        if not script.is_file() or "def commit_hook(" not in script.read_text(encoding="utf-8", errors="replace"):
-            print("error: the vault's own vault.py does not have this check yet; run vault-update first", file=sys.stderr)
+        python, top = hook_python(), git("rev-parse", "--show-toplevel")
+        if top and python.is_relative_to(Path(top).resolve()):
+            print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
             return 2
-        if git("config", "--local", HOOK_VAULT, folder_in_repo(v) or v.root.as_posix()) is None:
+        settings = {HOOK_VAULT: folder_in_repo(v) or v.root.as_posix(), HOOK_PYTHON: python.as_posix()}
+        if any(git("config", "--local", key, value) is None for key, value in settings.items()):
             print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
             return 2
         git("config", "--local", "--unset", HOOK_ANSWER)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        for copy, data in hook_files(path.parent.parent).items():
+            write_file(copy, data)
         write_file(path, HOOK_TEXT.encode("utf-8"))
         path.chmod(0o755)
         state = "installed"
     print(f"hook: {state}")
+    if state == "outdated":
+        print("It runs another version of this script, or its files or its Python are gone. --hook install replaces them.")
     if state == "other":
         print("This clone has its own post-commit hook or hooks folder, and nothing was changed. Run commit-check <change> --base before each push.")
     return 0

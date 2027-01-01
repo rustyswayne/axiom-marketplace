@@ -83,8 +83,9 @@ Each plugin is versioned on its own (`plugins/{plugin}/.claude-plugin/plugin.jso
 
 - **Task notes are checked at each commit.** `vault.py commit-check` says which task a commit leaves to update, or that no task is `doing`. With a change's name and `--base origin/main` it lists each commit of the branch that no task names.
 - `commit-check --hook install` adds it to a clone as a git `post-commit` hook. Git runs it, so it works in Claude Code, Codex, Copilot CLI, and Antigravity CLI, and it never blocks a commit. `--hook remove` takes it out.
+- The hook runs a copy of the script in the clone's `.git` folder, so a branch cannot change what runs. When the vault's script changes later, `--hook status` says `outdated`, and `--hook install` replaces the copy.
 - `change` says to set a task `doing` before its first edit, and to write a review finding's note before the fix.
-- **Run `axiom-design:vault-update` on each vault.** The hook runs the vault's own copy of `vault.py`. The vault schema stays at 2.14.0, and no note has to change.
+- **Run `axiom-design:vault-update` on each vault.** The hook is added from the vault's own copy of `vault.py`. The vault schema stays at 2.14.0, and no note has to change.
 
 ### 2.4.0 — 2026-12-24
 

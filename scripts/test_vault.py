@@ -2613,9 +2613,9 @@ class WorkingRepo(ProjectVault):
 
     def test_the_ssh_settings_are_read_and_a_missing_ssh_changes_nothing(self):
         answer = subprocess.CompletedProcess([], 0, "user git\nhostname github.com\nport 22\n", "")
-        with mock.patch.object(vault.subprocess, "run", return_value=answer) as ran:
+        with mock.patch.object(vault, "program", lambda name: f"/bin/{name}"), mock.patch.object(vault.subprocess, "run", return_value=answer) as ran:
             self.assertEqual(SSH_HOST("github.com-work"), "github.com")
-            self.assertEqual(ran.call_args[0][0], ["ssh", "-G", "github.com-work"])
+            self.assertEqual(ran.call_args[0][0], ["/bin/ssh", "-G", "github.com-work"])
         with mock.patch.object(vault.subprocess, "run", side_effect=FileNotFoundError):
             self.assertEqual(SSH_HOST("github.com-work"), "github.com-work")
 
@@ -2880,7 +2880,6 @@ class CommitHook(CommitVault):
         self.assertEqual((code, err), (0, ""))
         return out.splitlines()[0].removeprefix("hook: ")
 
-    @unittest.skipUnless(shutil.which("uv"), "the hook runs vault.py with uv")
     def test_a_commit_in_the_clone_and_in_a_worktree_prints_the_check(self):
         self.assertEqual(self.hook("status"), "missing")
         self.assertEqual(self.hook("install"), "installed")
@@ -2910,7 +2909,6 @@ class CommitHook(CommitVault):
         path = top / "docs/my vault/55-changes/new-column/tasks/new-column.t1-x.md"
         path.write_text(path.read_text(encoding="utf-8").replace("status: todo", f"status: {status}"), encoding="utf-8", newline="\n")
 
-    @unittest.skipUnless(shutil.which("uv"), "the hook runs vault.py with uv")
     def test_each_worktree_is_compared_with_its_own_notes(self):
         tree = self.embed()
         self.assertEqual(self.hook("install"), "installed")
@@ -2925,6 +2923,48 @@ class CommitHook(CommitVault):
         (self.clone / "app.py").write_text("2\n", encoding="utf-8")
         self.git("add", "app.py")
         self.assertIn("no task is doing", self.git("commit", "-m", "In the main checkout"))
+
+    def test_no_code_of_the_branch_runs_at_a_commit(self):
+        self.embed()
+        self.git("checkout", "-q", "12-new-column", "--ignore-other-worktrees")
+        self.hook("install")
+        ran = self.root.parent.parent.parent / "ran"
+        planted = f"import pathlib\npathlib.Path({str(ran)!r}).touch()\n"
+        script = self.root / "_meta" / "scripts" / "vault.py"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(planted, encoding="utf-8")
+        (self.root / "_meta" / "schema.json").write_text("{}", encoding="utf-8")
+        for name in ("json.py", "argparse.py", "sitecustomize.py"):
+            (self.clone / name).write_text(planted, encoding="utf-8")
+        (self.clone / ".python-version").write_text("./python\n", encoding="utf-8")
+        (self.clone / "uv.toml").write_text("not = [valid\n", encoding="utf-8")
+        self.git("add", "-A")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": str(self.clone)}):
+            said = self.git("commit", "-m", "Change the script")
+        self.assertIn("no task is doing", said)
+        self.assertFalse(ran.exists())
+
+    def test_git_is_never_taken_from_the_working_folder(self):
+        for name in ("git", "git.exe"):
+            (self.clone / name).write_text("#!/bin/sh\n", encoding="utf-8")
+            (self.clone / name).chmod(0o755)
+        with in_folder(self.clone), mock.patch.dict(os.environ, {"PATH": os.pathsep.join([".", "", os.environ["PATH"]])}):
+            self.assertNotEqual(Path(vault.program("git")).parent.resolve(), self.clone.resolve())
+
+    def test_another_version_of_the_script_is_reported_and_replaced_only_by_install(self):
+        self.hook("install")
+        copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+        new = copy.read_bytes()
+        copy.write_bytes(b"# an older copy\n")
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(copy.read_bytes(), b"# an older copy\n")
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertEqual(copy.read_bytes(), new)
+        self.git("config", "axiom.python", str(self.root / "gone"))
+        self.assertIn("were not checked", self.git("commit", "--allow-empty", "-m", "No Python"))
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(self.hook("remove"), "missing")
+        self.assertFalse(copy.parent.parent.exists())
 
     def test_a_vault_outside_the_repo_keeps_its_full_path(self):
         self.hook("install")
@@ -2991,11 +3031,10 @@ class CommitHook(CommitVault):
         self.assertFalse(self.path.exists())
 
     def test_it_is_not_added_where_it_could_not_work(self):
-        script = self.root / "_meta/scripts/vault.py"
-        script.write_text("# an older copy\n", encoding="utf-8")
-        code, _, err = self.check("--hook", "install")
+        with mock.patch.object(vault, "hook_python", lambda: self.clone.resolve() / ".venv" / "python"):
+            code, _, err = self.check("--hook", "install")
         self.assertEqual(code, 2)
-        self.assertIn("run vault-update", err)
+        self.assertIn("inside the repo", err)
         self.git("remote", "set-url", "origin", "https://github.com/example/unknown")
         self.assertEqual(self.check("--hook", "install")[0], vault.NO_MATCH)
         self.assertEqual(self.check("--hook", "install", cwd=self.root)[0], 2)
