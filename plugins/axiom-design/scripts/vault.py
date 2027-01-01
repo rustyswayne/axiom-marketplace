@@ -1337,10 +1337,13 @@ def hook_state(v: Vault, path: Path) -> str:
         return "other"  # a link, or a Windows junction, can lead to a file that other clones share, or to nothing
     if any(a.resolve() != b for a, b in zip(hook_files(common), hook_files(common.resolve()))):
         return "other"  # the same, for the folder of the script
-    if not path.is_file():
+    ours = git("config", "--local", "--get", HOOK_HASH)
+    if not ours and any(os.path.lexists(copy) for copy in hook_files(common)):
+        return "other"  # install did not write these files, so it may not replace them
+    if not os.path.lexists(path):
         return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
-    written = file_hash(path.read_bytes())
-    if written not in (file_hash(HOOK_TEXT.encode("utf-8")), git("config", "--local", "--get", HOOK_HASH)):
+    written = file_hash(path.read_bytes()) if path.is_file() else ""
+    if written not in (file_hash(HOOK_TEXT.encode("utf-8")), ours):
         return "other"  # not ours, or a person added to it
     same = written == file_hash(HOOK_TEXT.encode("utf-8")) and hook_runs(common) and all(file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
     same = same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v)  # the vault can have moved
@@ -1394,7 +1397,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
     if state == "outdated":
         print("It runs another version of this script, reads the vault at another path, or its files or its Python are gone. --hook install replaces them.")
     if state == "other":
-        print("This clone has its own post-commit hook or hooks folder, or its .git/axiom folder is a link, and nothing was changed. Run commit-check <change> --base before each push.")
+        print("This clone has its own post-commit hook, hooks folder, or files in .git/axiom, or one of them is a link. Nothing was changed. Run commit-check <change> --base before each push.")
     return 0
 
 

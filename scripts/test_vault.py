@@ -3033,6 +3033,25 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("status"), "outdated")
         self.assertEqual(self.hook("decline"), "kept")  # a no to the repair is remembered too
 
+    def test_a_file_at_the_place_of_a_copy_is_never_replaced_or_deleted(self):
+        for name in ("scripts/vault.py", "schema.json"):
+            path = self.clone / ".git" / "axiom" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"mine\n")
+            for wanted in ("status", "decline", "install", "remove"):
+                with self.subTest(name=name, wanted=wanted):
+                    self.assertEqual(self.hook(wanted), "other")
+                    self.assertEqual(path.read_bytes(), b"mine\n")
+            self.assertFalse(self.path.exists())
+            self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+            path.unlink()
+
+    def test_a_hook_deleted_by_hand_can_be_added_again(self):
+        self.hook("install")
+        self.path.unlink()
+        self.assertEqual(self.hook("status"), "missing")  # the copies that are left are ours
+        self.assertEqual(self.hook("install"), "installed")
+
     def test_removing_the_hook_deletes_only_what_it_added(self):
         own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]
         for path in own:
@@ -3061,6 +3080,9 @@ class CommitHook(CommitVault):
             self.assertEqual(self.hook(wanted), "other")
             self.assertEqual(self.path.read_text(encoding="utf-8"), own)
         self.path.unlink()
+        self.path.mkdir()  # a folder by that name is not ours either
+        self.assertEqual(self.hook("install"), "other")
+        self.path.rmdir()
         self.git("config", "core.hooksPath", ".husky")
         self.assertEqual(self.hook("install"), "other")
         self.assertFalse(self.path.exists() or (self.clone / ".husky").exists())
