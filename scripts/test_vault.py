@@ -2913,6 +2913,7 @@ class CommitHook(CommitVault):
         tree = self.embed()
         self.assertEqual(self.hook("install"), "installed")
         self.assertEqual(self.git("config", "axiom.vault").strip(), "docs/my vault")
+        self.assertEqual(self.hook("status", cwd=tree), "installed")
         self.set_status(tree, "doing")  # the main checkout still says todo
         (tree / "app.py").write_text("1\n", encoding="utf-8")
         self.git("add", "app.py", cwd=tree)
@@ -2977,6 +2978,16 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("status"), "outdated")
         self.assertEqual(self.hook("remove"), "missing")
         self.assertFalse(copy.parent.parent.exists())
+
+    def test_a_vault_that_moved_is_reported_and_install_repairs_it(self):
+        self.hook("install")
+        moved = self.root.parent / "moved vault"
+        self.root.rename(moved)
+        self.root = moved
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertIn("were not checked", self.git("commit", "--allow-empty", "-m", "Before the repair"))
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertIn("no task is doing", self.git("commit", "--allow-empty", "-m", "After the repair"))
 
     def test_removing_the_hook_deletes_only_what_it_added(self):
         own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]

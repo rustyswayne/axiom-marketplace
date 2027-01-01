@@ -1317,8 +1317,8 @@ def hook_python() -> Path:
     return Path(getattr(sys, "_base_executable", "") or sys.executable).resolve()
 
 
-def hook_state(path: Path) -> str:
-    """``installed``, ``outdated`` when it runs another version of this script or cannot run, ``declined``, ``missing``,
+def hook_state(v: Vault, path: Path) -> str:
+    """``installed``, ``outdated`` when it runs another version of this script, reads another vault, or cannot run, ``declined``, ``missing``,
     or ``other`` when the clone has a hook or a hooks folder of its own."""
     common = path.parent.parent
     if git("config", "--get", "core.hooksPath") or path.resolve() != common.resolve() / "hooks" / "post-commit":
@@ -1328,6 +1328,7 @@ def hook_state(path: Path) -> str:
     if path.read_text(encoding="utf-8", errors="replace") != HOOK_TEXT:
         return "other"
     same = all(copy.is_file() and file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
+    same = same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v)  # the vault can have moved
     return "installed" if same and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file() else "outdated"
 
 
@@ -1338,7 +1339,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         print("error: this folder is not in a git repo", file=sys.stderr)
         return 2
     path = Path.cwd() / folder / "hooks" / "post-commit"  # not resolved: hook_state looks for a link
-    state = hook_state(path)
+    state = hook_state(v, path)
     if wanted == "decline" and state == "missing":
         git("config", "--local", HOOK_ANSWER, "declined")
         state = "declined"
@@ -1359,7 +1360,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         if any(python.is_relative_to(Path(line[9:]).resolve()) for line in trees.splitlines() if line.startswith("worktree ")):
             print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
             return 2
-        settings = {HOOK_VAULT: folder_in_repo(v) or v.root.as_posix(), HOOK_PYTHON: python.as_posix()}
+        settings = {HOOK_VAULT: vault_setting(v), HOOK_PYTHON: python.as_posix()}
         if any(git("config", "--local", key, value) is None for key, value in settings.items()):
             print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
             return 2
@@ -1371,7 +1372,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         state = "installed"
     print(f"hook: {state}")
     if state == "outdated":
-        print("It runs another version of this script, or its files or its Python are gone. --hook install replaces them.")
+        print("It runs another version of this script, reads the vault at another path, or its files or its Python are gone. --hook install replaces them.")
     if state == "other":
         print("This clone has its own post-commit hook or hooks folder, and nothing was changed. Run commit-check <change> --base before each push.")
     return 0
@@ -1383,6 +1384,11 @@ def folder_in_repo(v: Vault) -> str:
     if here is None or there is None or (Path.cwd() / here).resolve() != (v.root / there).resolve():
         return ""
     return (git("rev-parse", "--show-prefix", at=v.root) or "").rstrip("/")
+
+
+def vault_setting(v: Vault) -> str:
+    """Where the hook finds the vault: from the top of the repo when it is inside it, the full path when it is not."""
+    return folder_in_repo(v) or v.root.as_posix()
 
 
 def vault_here(v: Vault, folder: str) -> Vault | None:
