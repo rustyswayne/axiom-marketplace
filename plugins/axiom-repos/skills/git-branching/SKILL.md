@@ -101,11 +101,14 @@ Never add or update the hook without that yes.
 
 ```bash
 git fetch origin {default-branch}
-git diff --quiet origin/{default-branch} -- "<vault>/_meta"
+git diff --quiet FETCH_HEAD -- "<vault>/_meta"
 git status --porcelain -- "<vault>/_meta"
 ```
 
-Ask only when the second command exits 0 and the third prints nothing. In any other case do not offer the hook: say that this branch has its own version of the check, and that the hook can be added once that version is merged.
+Run them one at a time, and stop at the first that fails. Ask only when all three exit 0 and the third prints nothing. In any other case do not offer the hook, and say why:
+
+- **The fetch failed:** the default branch could not be checked, so the hook waits until it can be. Never compare with an `origin/{default-branch}` from an earlier fetch.
+- **There is a difference:** this branch has its own version of the check, and the hook can be added once that version is merged.
 
 ## Branch Checkout (existing)
 
