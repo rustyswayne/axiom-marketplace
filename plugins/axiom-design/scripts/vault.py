@@ -1365,6 +1365,24 @@ def hook_state(v: Vault, common: Path) -> str:
     return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v, common) else "outdated"
 
 
+def remove_hook(common: Path) -> None:
+    """Delete what install wrote and nobody changed, also when the hook is gone or git uses another hooks folder by now.
+
+    A hook that a person changed still calls the script and reads the settings, so then all of it stays.
+    """
+    owners = hook_owners(common)
+    if owners["axiom.hook"] == "other" or not git("config", "--local", "--get", "axiom.hook"):
+        return
+    for key, (path, _) in hook_files(common).items():
+        if owners[key] == "ours":
+            path.unlink()
+        if owners[key] != "other" and key != "axiom.hook":
+            with contextlib.suppress(OSError):  # it is not there, or a file of someone else is in it
+                path.parent.rmdir()
+    for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER, *owners):
+        git("config", "--local", "--unset", key)
+
+
 def commit_hook(v: Vault, wanted: str) -> int:
     """Look at, add, decline, or remove the hook of this clone. All its worktrees share it."""
     folder = git("rev-parse", "--git-common-dir")
@@ -1379,15 +1397,9 @@ def commit_hook(v: Vault, wanted: str) -> int:
     elif wanted == "decline" and state == "outdated":
         git("config", "--local", HOOK_ANSWER, hook_version(v, common))
         state = "kept"
-    elif wanted == "remove" and state in ("installed", "outdated", "kept"):
-        for key, (path, _) in hook_files(common).items():
-            path.unlink(missing_ok=True)
-            if key != "axiom.hook":
-                with contextlib.suppress(OSError):  # a file of someone else is in it
-                    path.parent.rmdir()
-        for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER, *hook_files(common)):
-            git("config", "--local", "--unset", key)
-        state = "missing"
+    elif wanted == "remove":
+        remove_hook(common)
+        state = hook_state(v, common)
     elif wanted == "install" and state != "other":
         if len(repos_at(v, working_origin())[1]) != 1 and any(p.listed for p in v.projects):
             print(f"error: this folder's repo is not in {VAULT_JSON}, so it has no changes to check", file=sys.stderr)

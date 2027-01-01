@@ -3064,10 +3064,27 @@ class CommitHook(CommitVault):
                         path.mkdir()
                     else:
                         path.write_bytes(b"mine\n")
-                    for wanted in ("status", "decline", "install", "remove"):
+                    for wanted in ("status", "decline", "install", "remove", "remove"):
                         self.assertEqual(self.hook(wanted), "other")
+                    left = {p for p in (self.path, *(self.clone / ".git" / "axiom").rglob("*")) if p.is_file()} - {path}
+                    self.assertEqual(len(left), 2 if path == self.path else 0)  # a hook of a person still calls the script
                     self.assertTrue(path.is_dir() if folder else path.read_bytes() == b"mine\n")
                     path.rmdir() if folder else path.unlink()
+
+    def test_remove_takes_what_is_left_of_the_hook(self):
+        def delete_hook():
+            self.path.unlink()
+
+        def other_hooks_folder():
+            self.git("config", "core.hooksPath", ".husky")
+
+        for change, state in ((delete_hook, "missing"), (other_hooks_folder, "other")):
+            with self.subTest(change=change.__name__):
+                self.assertEqual(self.hook("install"), "installed")
+                change()
+                self.assertEqual(self.hook("remove"), state)
+                self.assertFalse(self.path.exists() or (self.clone / ".git" / "axiom").exists())
+                self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
 
     def test_a_hook_deleted_by_hand_can_be_added_again(self):
         self.hook("install")
