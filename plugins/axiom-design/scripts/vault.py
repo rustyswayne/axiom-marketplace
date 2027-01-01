@@ -12,7 +12,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
-  uv run vault.py <vault> commit-check [--base REF]
+  uv run vault.py <vault> commit-check [--base REF | --hook status|install|decline|remove]
   uv run vault.py <vault> comments <note> [--json]
   uv run vault.py <vault> gate   <note> --to <status> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
@@ -47,7 +47,8 @@ copy of this script, not from the copy inside a vault.
 checks that the change is built there. It runs the same from the copy inside a vault.
 
 ``commit-check`` compares the working folder's branch with the task notes of its change. Alone, it says what the
-newest commit leaves to write. With ``--base`` it lists each commit since there that no task names. It writes nothing.
+newest commit leaves to write. With ``--base`` it lists each commit since there that no task names. Neither writes anything. ``--hook install`` adds a
+git ``post-commit`` hook to the working folder's clone, so git runs the check after each commit, in every harness.
 
 ``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
 is recorded. ``gate`` lists the checks before a status change: the script makes the ones it can, and prints the rest
@@ -1263,8 +1264,72 @@ def branch_change(v: Vault, branch: str) -> Note | None:
     return found[0] if len(found) == 1 else None
 
 
+# Git runs a post-commit hook after the commit is made, so it can never stop one. It ends with 0 all the same.
+# The vault's path is in the clone's own git settings, which are never committed: it differs per workstation.
+HOOK_TEXT = """#!/bin/sh
+# axiom-design: compares each commit with the change's task notes. vault.py commit-check --hook remove takes it out.
+vault=$(git config --local --get axiom.vault) || exit 0
+script="$vault/_meta/scripts/vault.py"
+if [ -f "$script" ] && command -v uv >/dev/null 2>&1; then
+  uv run --quiet "$script" "$vault" commit-check || echo "axiom: the task notes were not checked."
+else
+  echo "axiom: the task notes were not checked, because the vault or uv was not found."
+fi
+exit 0
+"""
+HOOK_VAULT, HOOK_ANSWER = "axiom.vault", "axiom.commitcheck"  # git settings of the clone
+
+
+def hook_state(path: Path) -> str:
+    """``installed``, ``declined``, ``missing``, or ``other`` when the clone has a hook or a hooks folder of its own."""
+    if git("config", "--get", "core.hooksPath"):
+        return "other"
+    if path.is_file():
+        return "installed" if path.read_text(encoding="utf-8", errors="replace") == HOOK_TEXT else "other"
+    return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
+
+
+def commit_hook(v: Vault, wanted: str) -> int:
+    """Look at, add, decline, or remove the hook of this clone. All its worktrees share it."""
+    folder = git("rev-parse", "--git-common-dir")
+    if folder is None:
+        print("error: this folder is not in a git repo", file=sys.stderr)
+        return 2
+    path = (Path.cwd() / folder / "hooks" / "post-commit").resolve()
+    state = hook_state(path)
+    if wanted == "decline" and state == "missing":
+        git("config", "--local", HOOK_ANSWER, "declined")
+        state = "declined"
+    elif wanted == "remove" and state == "installed":
+        path.unlink()
+        git("config", "--local", "--unset", HOOK_VAULT)
+        state = "missing"
+    elif wanted == "install" and state != "other":
+        if len(repos_at(v, working_origin())[1]) != 1 and any(p.listed for p in v.projects):
+            print(f"error: this folder's repo is not in {VAULT_JSON}, so it has no changes to check", file=sys.stderr)
+            return NO_MATCH
+        script = v.root / "_meta" / "scripts" / "vault.py"
+        if not script.is_file() or "def commit_hook(" not in script.read_text(encoding="utf-8", errors="replace"):
+            print("error: the vault's own vault.py does not have this check yet; run vault-update first", file=sys.stderr)
+            return 2
+        if git("config", "--local", HOOK_VAULT, v.root.as_posix()) is None:
+            print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
+            return 2
+        git("config", "--local", "--unset", HOOK_ANSWER)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_file(path, HOOK_TEXT.encode("utf-8"))
+        path.chmod(0o755)
+        state = "installed"
+    print(f"hook: {state}")
+    if state == "other":
+        print("This clone has its own post-commit hook or hooks folder, and nothing was changed. Run commit-check --base before each push.")
+    return 0
+
+
 def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
-    """What the commits of this branch leave to write in the task notes. It reads git and the vault, and writes nothing."""
+    """What the commits of this branch leave to write in the task notes. It reads git and the vault, and changes no note."""
+    if a.hook:
+        return commit_hook(v, a.hook)
     change = branch_change(v, git("symbolic-ref", "--short", "-q", "HEAD") or "")
     if change is None:
         return 0
@@ -2764,7 +2829,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
     s.add_argument("change", nargs="?", help="a change that must belong to this repo")
     s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
-    s = sub.add_parser("commit-check", help="what this branch's commits leave to write in the task notes; writes nothing")
+    s = sub.add_parser("commit-check", help="what this branch's commits leave to write in the task notes; changes no note")
+    s = s.add_mutually_exclusive_group()
+    s.add_argument("--hook", choices=("status", "install", "decline", "remove"), help="the git hook that runs the check after each commit in this clone")
     s.add_argument("--base", help="list each commit since this ref, such as origin/main, that no task names (default: look at the newest commit only)")
     s = sub.add_parser("comments", help="a note's open comments and answers to check, and where they are recorded; writes nothing")
     s.add_argument("note")

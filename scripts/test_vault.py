@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -2791,6 +2792,70 @@ class CommitCheck(CommitVault):
         self.settings(repo="https://github.com/example/reports-api")
         self.task_note(1, "doing")
         self.assertIn("T3.1 doing", self.check()[1])
+
+
+class CommitHook(CommitVault):
+    """``commit-check --hook``: git runs the check after each commit, whatever harness made it."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = self.clone / ".git" / "hooks" / "post-commit"
+        self.path.unlink(missing_ok=True)
+
+    def hook(self, wanted: str, cwd: Path | None = None) -> str:
+        code, out, err = self.check("--hook", wanted, cwd=cwd)
+        self.assertEqual((code, err), (0, ""))
+        return out.splitlines()[0].removeprefix("hook: ")
+
+    @unittest.skipUnless(shutil.which("uv"), "the hook runs vault.py with uv")
+    def test_a_commit_in_the_clone_and_in_a_worktree_prints_the_check(self):
+        self.assertEqual(self.hook("status"), "missing")
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertIn("no task is doing", self.git("commit", "--allow-empty", "-m", "One"))
+        self.task_note(1, "doing")
+        tree = self.root.parent / "a tree"
+        self.git("checkout", "-q", "main")
+        self.git("worktree", "add", "-q", str(tree), "12-new-column")
+        self.assertIn("T3.1 doing", self.git("commit", "--allow-empty", "-m", "Two", cwd=tree))
+        self.assertEqual(self.hook("status", cwd=tree), "installed")
+        self.assertNotIn("new-column", self.git("commit", "--allow-empty", "-m", "On main"))
+
+    def test_the_commit_is_made_when_the_vault_is_gone(self):
+        self.hook("install")
+        self.git("config", "axiom.vault", str(self.root / "gone"))
+        said = self.git("commit", "--allow-empty", "-m", "Still made")
+        self.assertIn("were not checked", said)
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "Still made")
+
+    def test_a_hook_or_a_hooks_folder_that_is_there_is_left_alone(self):
+        own = "#!/bin/sh\necho mine\n"
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(own, encoding="utf-8", newline="\n")
+        for wanted in ("install", "remove", "decline"):
+            self.assertEqual(self.hook(wanted), "other")
+            self.assertEqual(self.path.read_text(encoding="utf-8"), own)
+        self.path.unlink()
+        self.git("config", "core.hooksPath", ".husky")
+        self.assertEqual(self.hook("install"), "other")
+        self.assertFalse(self.path.exists() or (self.clone / ".husky").exists())
+
+    def test_a_no_is_remembered_and_a_later_yes_still_works(self):
+        self.assertEqual(self.hook("decline"), "declined")
+        self.assertEqual(self.hook("status"), "declined")
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertEqual(self.hook("remove"), "missing")
+        self.assertFalse(self.path.exists())
+
+    def test_it_is_not_added_where_it_could_not_work(self):
+        script = self.root / "_meta/scripts/vault.py"
+        script.write_text("# an older copy\n", encoding="utf-8")
+        code, _, err = self.check("--hook", "install")
+        self.assertEqual(code, 2)
+        self.assertIn("run vault-update", err)
+        self.git("remote", "set-url", "origin", "https://github.com/example/unknown")
+        self.assertEqual(self.check("--hook", "install")[0], vault.NO_MATCH)
+        self.assertEqual(self.check("--hook", "install", cwd=self.root)[0], 2)
+        self.assertFalse(self.path.exists())
 
 
 class OneProject(ProjectVault):
