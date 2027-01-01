@@ -2788,6 +2788,43 @@ class CommitCheck(CommitVault):
         self.assertEqual(self.check(), (0, "", ""))
         self.assertEqual(self.check(cwd=self.root), (0, "", ""))  # no git there
 
+    def test_a_commit_of_notes_alone_is_left_out_when_the_vault_is_in_the_repo(self):
+        self.task_note(1, "doing")
+        inside = self.clone / "docs" / "vault"
+        shutil.copytree(self.root, inside)
+        self.root = inside
+        tree = self.clone.parent / "tree"
+        code = self.clone / "app.py"
+
+        def add(subject: str) -> str:
+            self.git("add", "-A")
+            return self.commit(subject)
+
+        add("Notes only")
+        self.assertEqual(self.check(), (0, "", ""))
+        code.write_text("1\n", encoding="utf-8")
+        alone = add("Code only")
+        self.assertIn(alone, self.check()[1])
+        code.write_text("2\n", encoding="utf-8")
+        self.task_note(2, "todo")
+        both = add("Code and notes")
+        self.assertIn(both, self.check()[1])
+        self.assertEqual(self.check("--base", "main")[1].splitlines()[1:], [f"{both} Code and notes", f"{alone} Code only"])
+        self.git("checkout", "-q", "--detach")
+        self.git("worktree", "add", "-q", str(tree), "12-new-column")
+        self.assertEqual(len(self.check("--base", "main", cwd=tree)[1].splitlines()), 3)  # the vault of the clone
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.clone / ".git" / "worktrees" / "tree")}):  # as in a hook
+            self.assertEqual(len(self.check("--base", "main", cwd=tree)[1].splitlines()), 3)
+
+    def test_a_merge_is_not_taken_for_the_commit_before_it(self):
+        self.task_note(1, "doing")
+        self.commit("One")
+        self.git("checkout", "-q", "main")
+        self.commit("On main")
+        self.git("checkout", "-q", "12-new-column")
+        self.git("merge", "-q", "--no-edit", "main")
+        self.assertEqual(self.check(), (0, "", ""))
+
     def test_a_vault_with_no_project_list(self):
         self.settings(repo="https://github.com/example/reports-api")
         self.task_note(1, "doing")

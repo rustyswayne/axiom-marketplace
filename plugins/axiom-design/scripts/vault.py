@@ -66,6 +66,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1181,10 +1182,13 @@ def cmd_work(v: Vault, a: argparse.Namespace) -> int:
 NO_MATCH, WRONG_REPO = 3, 4
 
 
-def git(*args: str) -> str | None:
-    """What git prints in the working folder; ``None`` when it fails or is not there."""
+def git(*args: str, at: Path | None = None) -> str | None:
+    """What git prints in the working folder, or in the folder ``at``; ``None`` when it fails or is not there."""
+    env = None
+    if at is not None:  # a git hook names its own repo in these, and they would win over the folder
+        env = {k: val for k, val in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR")}
     try:
-        done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        done = subprocess.run(["git", *args], cwd=at, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -1326,6 +1330,18 @@ def commit_hook(v: Vault, wanted: str) -> int:
     return 0
 
 
+def outside_vault(v: Vault) -> list[str]:
+    """The paths for ``git log`` that leave out the vault, when it is a folder of this repo; else none.
+
+    Each commit that updates a note would be one more that no task names, and the list would never be empty.
+    """
+    here, there = git("rev-parse", "--git-common-dir"), git("rev-parse", "--git-common-dir", at=v.root)
+    if here is None or there is None or (Path.cwd() / here).resolve() != (v.root / there).resolve():
+        return []
+    folder = (git("rev-parse", "--show-prefix", at=v.root) or "").rstrip("/")
+    return [":(top)", f":(top,exclude,literal){folder}"] if folder else []
+
+
 def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     """What the commits of this branch leave to write in the task notes. It reads git and the vault, and changes no note."""
     if a.hook:
@@ -1335,8 +1351,8 @@ def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
         return 0
     kids = tasks_by_change(v).get(change.name, [])
     named = [c for k in kids for value in as_list(k.fm.get("commit")) for c in COMMIT_ID.findall(value.lower())]
-    span = [f"{a.base}..HEAD"] if a.base else ["-1", "HEAD"]
-    log = git("log", "--no-merges", "--format=%H %h %s", *span, "--")
+    span = [f"{a.base}..HEAD"] if a.base else ["HEAD^!"]  # that one commit, also when it is the first
+    log = git("log", "--no-merges", "--format=%H %h %s", *span, "--", *outside_vault(v))
     if log is None:
         print(f"error: git cannot list the commits since {a.base or 'the last one'}; fetch it, or name another --base", file=sys.stderr)
         return 2
