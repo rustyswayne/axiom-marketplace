@@ -3043,10 +3043,15 @@ class CommitHook(CommitVault):
         self.assertFalse(self.path.exists())
 
     def test_it_is_not_added_where_it_could_not_work(self):
-        with mock.patch.object(vault, "hook_python", lambda: self.clone.resolve() / ".venv" / "python"):
-            code, _, err = self.check("--hook", "install")
-        self.assertEqual(code, 2)
-        self.assertIn("inside the repo", err)
+        tree = self.root.parent / "a tree"
+        self.git("worktree", "add", "-q", "--detach", str(tree))
+        for python_in in (self.clone, tree):
+            for installed_from in (self.clone, tree):
+                with self.subTest(python_in=python_in.name, installed_from=installed_from.name), \
+                        mock.patch.object(vault, "hook_python", lambda: python_in.resolve() / "tools" / "python"):
+                    code, _, err = self.check("--hook", "install", cwd=installed_from)
+                    self.assertEqual(code, 2)
+                    self.assertIn("inside the repo", err)
         self.git("remote", "set-url", "origin", "https://github.com/example/unknown")
         self.assertEqual(self.check("--hook", "install")[0], vault.NO_MATCH)
         self.assertEqual(self.check("--hook", "install", cwd=self.root)[0], 2)

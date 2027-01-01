@@ -1351,8 +1351,8 @@ def commit_hook(v: Vault, wanted: str) -> int:
         if len(repos_at(v, working_origin())[1]) != 1 and any(p.listed for p in v.projects):
             print(f"error: this folder's repo is not in {VAULT_JSON}, so it has no changes to check", file=sys.stderr)
             return NO_MATCH
-        python, top = hook_python(), git("rev-parse", "--show-toplevel")
-        if top and python.is_relative_to(Path(top).resolve()):
+        python, trees = hook_python(), git("worktree", "list", "--porcelain") or ""
+        if any(python.is_relative_to(Path(line[9:]).resolve()) for line in trees.splitlines() if line.startswith("worktree ")):
             print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
             return 2
         settings = {HOOK_VAULT: folder_in_repo(v) or v.root.as_posix(), HOOK_PYTHON: python.as_posix()}
