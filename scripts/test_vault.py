@@ -2949,6 +2949,37 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("install"), "other")
         self.assertFalse(self.path.exists() or (self.clone / ".husky").exists())
 
+    def link(self, path: Path, target: Path) -> None:
+        try:
+            path.symlink_to(target, target_is_directory=target.is_dir())
+        except OSError as exc:  # Windows asks for a right that most accounts do not have
+            self.skipTest(f"no symbolic links here: {exc}")
+
+    def test_a_linked_hook_is_left_alone(self):
+        shared = self.root.parent / "shared-post-commit"
+        self.path.parent.mkdir(exist_ok=True)
+        self.link(self.path, shared)
+        for there in (False, True):  # first a broken link, then a link to the very text that install writes
+            if there:
+                shared.write_text(vault.HOOK_TEXT, encoding="utf-8", newline="\n")
+            for wanted in ("status", "install", "decline", "remove"):
+                with self.subTest(there=there, wanted=wanted):
+                    self.assertEqual(self.hook(wanted), "other")
+                    self.assertTrue(self.path.is_symlink())
+                    self.assertEqual(shared.exists(), there)
+
+    def test_a_linked_hooks_folder_is_left_alone(self):
+        shared = self.root.parent / "shared-hooks"
+        shared.mkdir()
+        if self.path.parent.exists():
+            self.path.parent.rename(self.root.parent / "old-hooks")
+        self.link(self.path.parent, shared)
+        self.assertEqual(self.hook("install"), "other")
+        self.assertEqual(list(shared.iterdir()), [])
+        (shared / "post-commit").write_text(vault.HOOK_TEXT, encoding="utf-8", newline="\n")
+        self.assertEqual(self.hook("remove"), "other")
+        self.assertTrue((shared / "post-commit").exists())
+
     def test_a_no_is_remembered_and_a_later_yes_still_works(self):
         self.assertEqual(self.hook("decline"), "declined")
         self.assertEqual(self.hook("status"), "declined")
