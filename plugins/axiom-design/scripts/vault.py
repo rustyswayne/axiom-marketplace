@@ -1324,7 +1324,8 @@ def hook_owners(common: Path) -> dict[str, str]:
     """
     owners, real = {}, hook_files(common.resolve())
     for key, (path, _) in hook_files(common).items():
-        if path.resolve() != real[key][0]:
+        blocked = any(os.path.lexists(p) and not p.is_dir() for p in path.parents)  # a file in the place of a folder
+        if blocked or path.resolve() != real[key][0]:
             owners[key] = "other"
         elif not os.path.lexists(path):
             owners[key] = ""
@@ -1454,7 +1455,11 @@ def vault_here(v: Vault, folder: str) -> Vault | None:
 def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
     """What the commits of this branch leave to write in the task notes. It reads git and the vault, and changes no note."""
     if a.hook:
-        return commit_hook(v, a.hook)
+        try:
+            return commit_hook(v, a.hook)
+        except OSError as exc:
+            print(f"error: {exc.filename or 'a file of the hook'} could not be changed ({exc.strerror or exc}). Correct that, then run --hook {a.hook} again", file=sys.stderr)
+            return 2
     folder = folder_in_repo(v)
     here = vault_here(v, folder)
     if here is None:  # the notes of the other checkout are another branch's, and could name these commits

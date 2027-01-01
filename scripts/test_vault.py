@@ -3086,6 +3086,36 @@ class CommitHook(CommitVault):
                 self.assertFalse(self.path.exists() or (self.clone / ".git" / "axiom").exists())
                 self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
 
+    def test_a_file_in_the_place_of_a_folder_is_left_alone(self):
+        for name in ("axiom", "axiom/scripts"):
+            path = self.clone / ".git" / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"mine\n")
+            for wanted in ("status", "install", "remove"):
+                with self.subTest(name=name, wanted=wanted):
+                    self.assertEqual(self.hook(wanted), "other")
+            self.assertEqual(path.read_bytes(), b"mine\n")
+            self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+            path.unlink()
+
+    def test_a_file_that_cannot_be_changed_is_named_and_the_command_can_run_again(self):
+        script, real = self.clone / ".git" / "axiom" / "scripts" / "vault.py", Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name == script.name:
+                raise PermissionError(13, "Permission denied", str(path))
+            real(path, *args, **kwargs)
+
+        self.hook("install")
+        for wanted, state in (("install", "installed"), ("remove", "missing")):
+            with self.subTest(wanted=wanted):
+                with mock.patch.object(Path, "unlink", unlink):
+                    code, _, err = self.check("--hook", wanted)
+                self.assertEqual(code, 2)
+                self.assertIn("vault.py could not be changed (Permission denied)", err)
+                self.assertEqual(self.hook(wanted), state)
+        self.assertFalse(script.parent.parent.exists())
+
     def test_a_hook_deleted_by_hand_can_be_added_again(self):
         self.hook("install")
         self.path.unlink()
