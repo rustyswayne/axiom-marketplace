@@ -91,11 +91,21 @@ uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check --hook status
 |---|---|
 | `hook: installed` or `hook: declined` | Go on, and do not mention it |
 | `hook: missing` | Ask once: "Shall I add a git hook to this clone? After each commit on a change's branch it says which task note to update. It never blocks a commit." On a yes run `--hook install`, on a no `--hook decline`, in place of `--hook status` |
-| `hook: outdated` | The hook runs its own copy of the check, and the vault has another version, or the copy cannot run. Ask: "Shall I update the git hook in this clone to the vault's version of the check?" On a yes run `--hook install`. When the vault is inside this repo, that version comes from the branch that is checked out, so say so, and offer it only on an up-to-date default branch |
+| `hook: outdated` | The hook runs its own copy of the check, and the vault moved or has another version, or the copy cannot run. Ask: "Shall I update the git hook in this clone to the vault's version of the check?" On a yes run `--hook install` |
 | `hook: other` | The clone has hooks of its own. Change nothing, and say that the check runs before each push instead |
 | `invalid choice: 'commit-check'` | The vault's script is older. Offer `axiom-design:vault-update`, and go on |
 
 Never add or update the hook without that yes.
+
+**A vault inside this repo:** `--hook install` copies the script of the branch that is checked out, and every worktree then runs that copy. So before you ask about `missing` or `outdated`, compare the vault's `_meta` folder with the default branch:
+
+```bash
+git fetch origin {default-branch}
+git diff --quiet origin/{default-branch} -- "<vault>/_meta"
+git status --porcelain -- "<vault>/_meta"
+```
+
+Ask only when the second command exits 0 and the third prints nothing. In any other case do not offer the hook: say that this branch has its own version of the check, and that the hook can be added once that version is merged.
 
 ## Branch Checkout (existing)
 
