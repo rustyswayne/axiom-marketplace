@@ -1303,7 +1303,7 @@ else
 fi
 exit 0
 """
-HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER = "axiom.vault", "axiom.python", "axiom.commitcheck"  # git settings of the clone
+HOOK_VAULT, HOOK_PYTHON, HOOK_HASH, HOOK_ANSWER = "axiom.vault", "axiom.python", "axiom.hook", "axiom.commitcheck"  # git settings of the clone
 
 
 def hook_files(common: Path) -> dict[Path, bytes]:
@@ -1325,9 +1325,10 @@ def hook_state(v: Vault, path: Path) -> str:
         return "other"  # a link, or a Windows junction, can lead to a file that other clones share, or to nothing
     if not path.is_file():
         return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
-    if path.read_text(encoding="utf-8", errors="replace") != HOOK_TEXT:
-        return "other"
-    same = all(copy.is_file() and file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
+    written = file_hash(path.read_bytes())
+    if written not in (file_hash(HOOK_TEXT.encode("utf-8")), git("config", "--local", "--get", HOOK_HASH)):
+        return "other"  # not ours, or a person added to it
+    same = written == file_hash(HOOK_TEXT.encode("utf-8")) and all(copy.is_file() and file_hash(copy.read_bytes()) == file_hash(data) for copy, data in hook_files(common).items())
     same = same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v)  # the vault can have moved
     return "installed" if same and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file() else "outdated"
 
@@ -1349,7 +1350,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
             copy.unlink(missing_ok=True)
             with contextlib.suppress(OSError):  # a file of someone else is in it
                 copy.parent.rmdir()
-        for key in (HOOK_VAULT, HOOK_PYTHON):
+        for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_HASH):
             git("config", "--local", "--unset", key)
         state = "missing"
     elif wanted == "install" and state != "other":
@@ -1360,7 +1361,7 @@ def commit_hook(v: Vault, wanted: str) -> int:
         if any(python.is_relative_to(Path(line[9:]).resolve()) for line in trees.splitlines() if line.startswith("worktree ")):
             print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
             return 2
-        settings = {HOOK_VAULT: vault_setting(v), HOOK_PYTHON: python.as_posix()}
+        settings = {HOOK_VAULT: vault_setting(v), HOOK_PYTHON: python.as_posix(), HOOK_HASH: file_hash(HOOK_TEXT.encode("utf-8"))}
         if any(git("config", "--local", key, value) is None for key, value in settings.items()):
             print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
             return 2

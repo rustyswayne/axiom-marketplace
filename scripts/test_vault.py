@@ -2989,6 +2989,21 @@ class CommitHook(CommitVault):
         self.assertEqual(self.hook("install"), "installed")
         self.assertIn("no task is doing", self.git("commit", "--allow-empty", "-m", "After the repair"))
 
+    def test_a_later_version_replaces_or_removes_an_older_hook(self):
+        older = vault.HOOK_TEXT + "# older\n"
+        for wanted, state in (("install", "installed"), ("remove", "missing")):
+            with self.subTest(wanted=wanted):
+                with mock.patch.object(vault, "HOOK_TEXT", older):
+                    self.assertEqual(self.hook("install"), "installed")
+                self.assertEqual(self.hook("status"), "outdated")
+                self.assertEqual(self.hook(wanted), state)
+        self.hook("install")
+        edited = self.path.read_text(encoding="utf-8") + "echo mine\n"
+        self.path.write_text(edited, encoding="utf-8", newline="\n")
+        for wanted in ("status", "install", "remove"):
+            self.assertEqual(self.hook(wanted), "other")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), edited)
+
     def test_removing_the_hook_deletes_only_what_it_added(self):
         own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]
         for path in own:
