@@ -3116,6 +3116,24 @@ class CommitHook(CommitVault):
                 self.assertEqual(self.hook(wanted), state)
         self.assertFalse(script.parent.parent.exists())
 
+    def test_a_setting_that_git_did_not_write_is_an_error_and_a_retry_works(self):
+        lock = self.clone / ".git" / "config.lock"
+        steps = (("decline", "missing", "declined"), ("install", "declined", "installed"), ("decline", "outdated", "kept"), ("remove", None, "missing"))
+        for wanted, before, after in steps:
+            with self.subTest(wanted=wanted, after=after):
+                if after == "kept":
+                    self.install_older()
+                lock.touch()
+                code, out, err = self.check("--hook", wanted)
+                lock.unlink()
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("git settings could not be changed", err)
+                if before:
+                    self.assertEqual(self.hook("status"), before)
+                self.assertEqual(self.hook(wanted), after)
+                self.assertEqual(self.hook("status"), after)
+        self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+
     def test_a_hook_deleted_by_hand_can_be_added_again(self):
         self.hook("install")
         self.path.unlink()

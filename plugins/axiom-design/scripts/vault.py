@@ -1366,6 +1366,13 @@ def hook_state(v: Vault, common: Path) -> str:
     return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v, common) else "outdated"
 
 
+def save_setting(key: str, value: str | None) -> None:
+    """Write a git setting of the clone, or take it out with ``None``, and read it back: git refuses while its file is locked."""
+    git("config", "--local", *((key, value) if value is not None else ("--unset-all", key)))
+    if git("config", "--local", "--get", key) != value:
+        raise OSError(0, "git refused the change", "this clone's git settings")
+
+
 def remove_hook(common: Path) -> None:
     """Delete what install wrote and nobody changed, also when the hook is gone or git uses another hooks folder by now.
 
@@ -1380,8 +1387,8 @@ def remove_hook(common: Path) -> None:
         if owners[key] != "other" and key != "axiom.hook":
             with contextlib.suppress(OSError):  # it is not there, or a file of someone else is in it
                 path.parent.rmdir()
-    for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER, *owners):
-        git("config", "--local", "--unset", key)
+    for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER, *reversed(owners)):  # the hook's own last: while it is there, remove can run again
+        save_setting(key, None)
 
 
 def commit_hook(v: Vault, wanted: str) -> int:
@@ -1393,10 +1400,10 @@ def commit_hook(v: Vault, wanted: str) -> int:
     common = Path.cwd() / folder  # not resolved: hook_owners looks for a link
     state = hook_state(v, common)
     if wanted == "decline" and state == "missing":
-        git("config", "--local", HOOK_ANSWER, "declined")
+        save_setting(HOOK_ANSWER, "declined")
         state = "declined"
     elif wanted == "decline" and state == "outdated":
-        git("config", "--local", HOOK_ANSWER, hook_version(v, common))
+        save_setting(HOOK_ANSWER, hook_version(v, common))
         state = "kept"
     elif wanted == "remove":
         remove_hook(common)
@@ -1409,16 +1416,11 @@ def commit_hook(v: Vault, wanted: str) -> int:
         if any(python.is_relative_to(Path(line[9:]).resolve()) for line in trees.splitlines() if line.startswith("worktree ")):
             print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
             return 2
-        settings = {HOOK_VAULT: vault_setting(v), HOOK_PYTHON: python.as_posix()}
-        if any(git("config", "--local", key, value) is None for key, value in settings.items()):
-            print("error: git could not write this clone's settings; nothing was added", file=sys.stderr)
-            return 2
-        git("config", "--local", "--unset", HOOK_ANSWER)
+        for key, value in ((HOOK_VAULT, vault_setting(v)), (HOOK_PYTHON, python.as_posix()), (HOOK_ANSWER, None)):
+            save_setting(key, value)
         for key, (path, data) in reversed(hook_files(common).items()):  # the hook last, when what it runs is there
             path.unlink(missing_ok=True)  # with the old file gone, a stop halfway leaves nothing that looks like a person's
-            if git("config", "--local", key, file_hash(data)) is None:
-                print("error: git could not write this clone's settings; run --hook install again", file=sys.stderr)
-                return 2
+            save_setting(key, file_hash(data))
             write_file(path, data)
         hook_files(common)["axiom.hook"][0].chmod(0o755)
         state = "installed"
