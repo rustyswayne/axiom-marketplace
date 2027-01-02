@@ -113,8 +113,10 @@ When the change's status moves (to `ready`, `in-progress`, or `dropped`), write 
    ```
 
    Repeat its first line to the person, with its "Can start" list. After context is lost, this is how you find your place.
-2. **Start a task when the tasks it needs are `done`.** Take the lowest `order` that can start, set it `doing`, work it. Two tasks may be `doing` when neither needs the other, for example when the person hands them to separate agents; each still ends as its own commit. A task whose need is not `done` waits, and you say which task it waits for. A change stamped before 2.11.0 runs in `order`, one task at a time, even when one of its tasks has a `depends_on` property; its first line names no task that can start. When migrate brings it forward, each open task gets the task before it as its need: with the person, remove the needs that are not real, and write the table again.
+2. **Start a task when the tasks it needs are `done`.** Take the lowest `order` that can start, set it `doing` before its first edit, and work it. Write no code for a task that is still `todo`. Two tasks may be `doing` when neither needs the other, for example when the person hands them to separate agents; each still ends as its own commit. A task whose need is not `done` waits, and you say which task it waits for. A change stamped before 2.11.0 runs in `order`, one task at a time, even when one of its tasks has a `depends_on` property; its first line names no task that can start. When migrate brings it forward, each open task gets the task before it as its need: with the person, remove the needs that are not real, and write the table again.
 3. **`done` only with its commit.** When you commit, set the task `done`, its `commit`, and its `built_with`, and set `tasks_done` and `tasks_total` on the change from the first line of `vault.py tasks`. Lint warns when they differ from the task notes, for example after a card was dragged on the board. A task that makes no commit names its evidence in `commit` instead: the PR thread or the run.
+
+   A clone with the commit hook prints what is behind after each commit, on a line that starts with the change's name. Correct the notes before you do anything else. In a clone without it, run `vault.py "<vault>" commit-check` from the working folder after each commit. `axiom-repos:git-branching` adds the hook, after a yes.
 
    `built_with` is the model that did the work and its thinking level, in quotes, such as `"gpt-6.2-sol, medium"`. Write the exact ID that your tool's status, its settings, or the command that started it shows, and leave out a level you do not know. The name of a family, such as `gpt-6`, is not an ID, even when your instructions call you that. When you cannot see the exact ID, or a person wrote the code by hand, leave it empty. Never guess it: people use it to choose a model for later work.
 4. **A new task gets its note before work starts.** Write the note with its origin (`found` while building, `review` from the PR, `revision` for a miss after the merge that fails this change's own acceptance), its next `order`, and one line of why. Tell the person in the same message. Give it its needs, and write the table again. Only then start it, and only when the tasks it needs are `done`.
@@ -123,7 +125,7 @@ When the change's status moves (to `ready`, `in-progress`, or `dropped`), write 
 
 ## 7. Review and merge
 
-- A review finding is a task with origin `review`, on the same branch. The change stays `in-progress`.
+- A review finding is a task with origin `review`, on the same branch. Its note is written before the fix, also for a small one. The change stays `in-progress`.
 - A finding that the design or a rule in the change is wrong: edit the change in place (Delta, Acceptance, tasks) and say what review found.
 - When the PR opens, the close is drafted (`axiom-repos:pull-requests` runs the draft of `axiom-design:vault-close`). After the merge the change stays `in-progress` until `axiom-design:vault-close` applies the close.
 

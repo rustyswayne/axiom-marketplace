@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -2612,9 +2613,9 @@ class WorkingRepo(ProjectVault):
 
     def test_the_ssh_settings_are_read_and_a_missing_ssh_changes_nothing(self):
         answer = subprocess.CompletedProcess([], 0, "user git\nhostname github.com\nport 22\n", "")
-        with mock.patch.object(vault.subprocess, "run", return_value=answer) as ran:
+        with mock.patch.object(vault, "program", lambda name: f"/bin/{name}"), mock.patch.object(vault.subprocess, "run", return_value=answer) as ran:
             self.assertEqual(SSH_HOST("github.com-work"), "github.com")
-            self.assertEqual(ran.call_args[0][0], ["ssh", "-G", "github.com-work"])
+            self.assertEqual(ran.call_args[0][0], ["/bin/ssh", "-G", "github.com-work"])
         with mock.patch.object(vault.subprocess, "run", side_effect=FileNotFoundError):
             self.assertEqual(SSH_HOST("github.com-work"), "github.com-work")
 
@@ -2662,6 +2663,584 @@ class WorkingRepo(ProjectVault):
         self.assertEqual(ask().returncode, vault.NO_MATCH)
         git("remote", "add", "origin", "git@github.com:example/portal-web.git")
         self.assertIn("repo: portal-web\n", ask().stdout)
+
+
+class CommitVault(ProjectVault):
+    """A vault with two projects, and a clone of one repo on a change's branch."""
+
+    def setUp(self):
+        super().setUp()
+        self.charters()
+        self.settings([self.REPORTS, self.PORTAL])
+        self.clone = self.root.parent / "reports-api"
+        self.clone.mkdir()
+        patch = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        patch.start()
+        self.addCleanup(patch.stop)
+        for key in [k for k in os.environ if k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")]:
+            del os.environ[key]  # a git hook sets them; the patch puts them back
+        self.git("init", "-q", "-b", "main")
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
+            self.git("config", key, value)
+        self.git("remote", "add", "origin", "https://github.com/example/reports-api")
+        self.commit("Start")
+        self.git("checkout", "-q", "-b", "12-new-column")
+        self.change_note()
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        done = subprocess.run(["git", *args], cwd=cwd or self.clone, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip() + done.stderr
+
+    def commit(self, subject: str) -> str:
+        self.git("commit", "-q", "--allow-empty", "-m", subject)
+        return self.git("rev-parse", "--short", "HEAD").strip()
+
+    def change_note(self, name: str = "new-column", repo: str = "reports-api", status: str = "in-progress", ado: str = "12") -> None:
+        note(self.root, f"55-changes/{name}/{name}.md", f'type: change\nschema: "2.14.0"\nstatus: {status}\nsummary: S.\ncreated: 2026-12-10\norder: 3\nrepo: {repo}\nado: [{ado}]')
+
+    def task_note(self, n: int, status: str, commit: str = "") -> None:
+        note(self.root, f"55-changes/new-column/tasks/new-column.t{n}-x.md",
+             f'type: task\nschema: "2.14.0"\nstatus: {status}\nsummary: S.\nparent: "[[new-column]]"\norder: {n}\norigin: plan\ncommit: {commit}\ncreated: 2026-12-10')
+
+    def check(self, *args: str, cwd: Path | None = None) -> tuple[int, str, str]:
+        with in_folder(cwd or self.clone):
+            return run(self.root, "commit-check", *args)
+
+
+@contextlib.contextmanager
+def in_folder(path: Path):
+    """Work in ``path``. Python 3.10 has no ``contextlib.chdir``."""
+    before = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
+class CommitCheck(CommitVault):
+    """``commit-check``: what the commits of a branch leave to write in the task notes."""
+
+    def test_a_task_in_hand_is_named_with_the_commit_to_write_in_it(self):
+        self.task_note(1, "doing")
+        self.task_note(2, "todo")
+        commit = self.commit("Add the column (#12)")
+        code, out, err = self.check()
+        self.assertEqual((code, err, len(out.splitlines())), (0, "", 1))
+        self.assertIn("C3 new-column: T3.1 doing.", out)
+        self.assertIn(commit, out)
+        self.assertNotIn("T3.2", out)
+
+    def test_a_commit_with_no_task_in_hand_says_so(self):
+        self.task_note(1, "done", self.commit("One"))
+        self.task_note(2, "todo")
+        self.assertEqual(self.check(), (0, "", ""))  # the newest commit is in a note
+        commit = self.commit("Fix what review found")
+        self.assertIn(f"no task is doing, so commit {commit} has no task", self.check()[1])
+
+    def test_a_change_that_has_not_started_is_named(self):
+        self.change_note(status="ready")
+        self.task_note(1, "doing")
+        self.commit("One")
+        self.assertIn("new-column is ready, and its branch has commits. Set it in-progress.", self.check()[1].splitlines()[1])
+
+    def test_the_commits_since_the_base_that_no_task_names(self):
+        self.task_note(1, "done", f'"{self.commit("One")}"')
+        self.assertIn("every commit is in a task note", self.check("--base", "main")[1])
+        second = self.commit("Two")
+        self.git("checkout", "-q", "main")
+        self.commit("On main")
+        self.git("checkout", "-q", "12-new-column")
+        self.git("merge", "-q", "--no-edit", "main")
+        code, out, _ = self.check("--base", "main")
+        self.assertEqual((code, out.splitlines()[1:]), (0, [f"{second} Two"]))  # neither the merge nor what it brought
+        self.task_note(2, "done", self.git("rev-parse", second).strip())  # a full hash counts too
+        self.assertIn("every commit is in a task note", self.check("--base", "main")[1])
+        self.assertEqual(self.check("--base", "nowhere")[0], 2)
+
+    def test_a_branch_finds_its_change_by_story_or_by_name(self):
+        self.task_note(1, "doing")
+        for branch, found in (
+            ("12-new-column", True), ("users/alex/12-column", True), ("new-column", True), ("12", True),
+            ("main", False), ("112-other", False), ("fix-12-things", False), ("12x", False),
+        ):
+            with self.subTest(branch=branch):
+                self.git("checkout", "-q", "-B", branch)
+                self.assertEqual(bool(self.check()[1]), found)
+        self.git("checkout", "-q", "--detach")
+        self.assertEqual(self.check(), (0, "", ""))
+
+    def test_an_issue_with_the_same_number_in_another_repo_is_not_this_change(self):
+        self.change_note(name="new-page", repo="portal-web")
+        self.task_note(1, "doing")
+        self.assertIn("new-column", self.check()[1])
+        self.change_note(repo="portal-web")
+        self.assertEqual(self.check(), (0, "", ""))
+
+    def test_nothing_is_said_when_the_change_is_not_certain(self):
+        self.task_note(1, "doing")
+        self.change_note(name="second")  # the same issue and repo
+        self.assertEqual(self.check(), (0, "", ""))
+        self.change_note(name="second", status="dropped")
+        self.assertTrue(self.check()[1])
+        self.git("remote", "set-url", "origin", "https://github.com/example/unknown")
+        self.assertEqual(self.check(), (0, "", ""))
+        self.assertEqual(self.check(cwd=self.root), (0, "", ""))  # no git there
+
+    def test_a_commit_of_notes_alone_is_left_out_when_the_vault_is_in_the_repo(self):
+        self.task_note(1, "doing")
+        inside = self.clone / "docs" / "vault"
+        shutil.copytree(self.root, inside)
+        self.root = inside
+        tree = self.clone.parent / "tree"
+        code = self.clone / "app.py"
+
+        def add(subject: str) -> str:
+            self.git("add", "-A")
+            return self.commit(subject)
+
+        add("Notes only")
+        self.assertEqual(self.check(), (0, "", ""))
+        code.write_text("1\n", encoding="utf-8")
+        alone = add("Code only")
+        self.assertIn(alone, self.check()[1])
+        code.write_text("2\n", encoding="utf-8")
+        self.task_note(2, "todo")
+        both = add("Code and notes")
+        self.assertIn(both, self.check()[1])
+        self.assertEqual(self.check("--base", "main")[1].splitlines()[1:], [f"{both} Code and notes", f"{alone} Code only"])
+        self.git("checkout", "-q", "--detach")
+        self.git("worktree", "add", "-q", str(tree), "12-new-column")
+        self.assertEqual(len(self.check("--base", "main", cwd=tree)[1].splitlines()), 3)  # the vault of the clone
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.clone / ".git" / "worktrees" / "tree")}):  # as in a hook
+            self.assertEqual(len(self.check("--base", "main", cwd=tree)[1].splitlines()), 3)
+
+    def test_a_merge_is_not_taken_for_the_commit_before_it(self):
+        self.task_note(1, "doing")
+        self.commit("One")
+        self.git("checkout", "-q", "main")
+        self.commit("On main")
+        self.git("checkout", "-q", "12-new-column")
+        self.git("merge", "-q", "--no-edit", "main")
+        self.assertEqual(self.check(), (0, "", ""))
+
+    def test_a_check_before_a_push_is_never_skipped_in_silence(self):
+        self.change_note(name="second")  # the same issue and repo
+        commit = self.commit("One")
+        code, out, err = self.check("--base", "main")
+        self.assertEqual((code, out), (vault.NO_MATCH, ""))
+        self.assertIn("2 changes fit (C3 new-column, C3 second) the branch '12-new-column'", err)
+        code, out, err = self.check("new-column", "--base", "main")
+        self.assertEqual((code, out.splitlines()[1:], err), (0, [f"{commit} One"], ""))
+        self.git("checkout", "-q", "-b", "another-name")
+        self.assertIn("no open change fits the branch 'another-name'", self.check("--base", "main")[2])
+        self.assertIn(commit, self.check("new-column", "--base", "main")[1])
+
+    def test_a_printed_commit_id_can_be_read_back_whatever_git_shortens_to(self):
+        self.git("config", "core.abbrev", "4")
+        self.task_note(1, "todo")
+        self.commit("One")
+        printed = self.check("new-column", "--base", "main")[1].splitlines()[1].split()[0]
+        self.assertGreaterEqual(len(printed), 7)
+        self.assertIn(f"commit {printed} has no task", self.check()[1])
+        self.task_note(1, "done", f'"{printed}"')
+        self.assertIn("every commit is in a task note", self.check("new-column", "--base", "main")[1])
+
+    def test_a_commit_with_no_message_is_listed(self):
+        self.task_note(1, "todo")
+        self.git("commit", "-q", "--allow-empty", "--allow-empty-message", "-m", "")
+        commit = self.git("rev-parse", "--short=7", "HEAD").strip()
+        self.assertIn(f"commit {commit} has no task", self.check()[1])
+        self.assertEqual(self.check("new-column", "--base", "main")[1].splitlines()[1:], [f"{commit} (no message)"])
+        last = self.commit("Two")
+        self.assertEqual(self.check("new-column", "--base", "main")[1].splitlines()[1:], [f"{last} Two", f"{commit} (no message)"])
+
+    def test_a_named_change_has_to_be_one_of_this_repo(self):
+        self.change_note(name="new-page", repo="portal-web")
+        self.assertEqual(self.check("new-page", "--base", "main")[0], vault.WRONG_REPO)
+        self.assertEqual(self.check("validate", "--base", "main")[0], 2)
+
+    def test_a_vault_with_no_project_list(self):
+        self.settings(repo="https://github.com/example/reports-api")
+        self.task_note(1, "doing")
+        self.assertIn("T3.1 doing", self.check()[1])
+
+
+class CommitHook(CommitVault):
+    """``commit-check --hook``: git runs the check after each commit, whatever harness made it."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = self.clone / ".git" / "hooks" / "post-commit"
+        self.path.unlink(missing_ok=True)
+
+    def hook(self, wanted: str, cwd: Path | None = None) -> str:
+        code, out, err = self.check("--hook", wanted, cwd=cwd)
+        self.assertEqual((code, err), (0, ""))
+        return out.splitlines()[0].removeprefix("hook: ")
+
+    def install_older(self) -> Path:
+        """Install the hook as an earlier version would have, and return the place of its script."""
+        real = vault.hook_files
+        with mock.patch.object(vault, "hook_files", lambda common: {k: (p, b"# an older copy\n" if k == "axiom.script" else d) for k, (p, d) in real(common).items()}):
+            self.assertEqual(self.hook("install"), "installed")
+        return self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+
+    def test_a_commit_in_the_clone_and_in_a_worktree_prints_the_check(self):
+        self.assertEqual(self.hook("status"), "missing")
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertIn("no task is doing", self.git("commit", "--allow-empty", "-m", "One"))
+        self.task_note(1, "doing")
+        tree = self.root.parent / "a tree"
+        self.git("checkout", "-q", "main")
+        self.git("worktree", "add", "-q", str(tree), "12-new-column")
+        self.assertIn("T3.1 doing", self.git("commit", "--allow-empty", "-m", "Two", cwd=tree))
+        self.assertEqual(self.hook("status", cwd=tree), "installed")
+        self.assertNotIn("new-column", self.git("commit", "--allow-empty", "-m", "On main"))
+
+    def embed(self) -> Path:
+        """Move the vault into the clone, commit it, and make a linked worktree on the change's branch."""
+        inside = self.clone / "docs" / "my vault"
+        shutil.copytree(self.root, inside)
+        self.root = inside
+        self.task_note(1, "todo")
+        self.git("add", "-A")
+        self.commit("The vault")
+        self.git("checkout", "-q", "--detach")
+        tree = self.clone.parent / "a tree"
+        self.git("worktree", "add", "-q", str(tree), "12-new-column")
+        return tree
+
+    def set_status(self, top: Path, status: str) -> None:
+        path = top / "docs/my vault/55-changes/new-column/tasks/new-column.t1-x.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("status: todo", f"status: {status}"), encoding="utf-8", newline="\n")
+
+    def test_each_worktree_is_compared_with_its_own_notes(self):
+        tree = self.embed()
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertEqual(self.git("config", "axiom.vault").strip(), "docs/my vault")
+        self.assertEqual(self.hook("status", cwd=tree), "installed")
+        self.set_status(tree, "doing")  # the main checkout still says todo
+        (tree / "app.py").write_text("1\n", encoding="utf-8")
+        self.git("add", "app.py", cwd=tree)
+        self.assertIn("T3.1 doing", self.git("commit", "-m", "In the worktree", cwd=tree))
+        self.assertIn("T3.1 doing", self.check(cwd=tree)[1])  # by hand, with the path of the main checkout
+        self.git("checkout", "-q", "--detach", cwd=tree)
+        self.git("checkout", "-q", "12-new-column")
+        (self.clone / "app.py").write_text("2\n", encoding="utf-8")
+        self.git("add", "app.py")
+        self.assertIn("no task is doing", self.git("commit", "-m", "In the main checkout"))
+
+    def test_a_worktree_with_no_copy_of_the_vault_is_never_checked_against_another(self):
+        self.embed()
+        old = self.clone.parent / "an old tree"
+        self.git("worktree", "add", "-q", "-b", "users/alex/12-old", str(old), "main")  # from before the vault
+        self.git("commit", "-q", "--allow-empty", "-m", "Old work", cwd=old)
+        self.task_note(1, "done", commit=self.git("rev-parse", "--short", "HEAD", cwd=old).strip())
+        for args in (("new-column", "--base", "main"), ("--base", "main"), ()):
+            with self.subTest(args=args):
+                code, out, err = self.check(*args, cwd=old)
+                self.assertEqual((code, out), (vault.NO_MATCH, ""))
+                self.assertIn("this branch has no vault at docs/my vault", err)
+
+    def test_no_code_of_the_branch_runs_at_a_commit(self):
+        self.embed()
+        self.git("checkout", "-q", "12-new-column", "--ignore-other-worktrees")
+        self.hook("install")
+        ran = self.root.parent.parent.parent / "ran"
+        planted = f"import pathlib\npathlib.Path({str(ran)!r}).touch()\n"
+        script = self.root / "_meta" / "scripts" / "vault.py"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(planted, encoding="utf-8")
+        (self.root / "_meta" / "schema.json").write_text("{}", encoding="utf-8")
+        for name in ("json.py", "argparse.py", "sitecustomize.py"):
+            (self.clone / name).write_text(planted, encoding="utf-8")
+        (self.clone / ".python-version").write_text("./python\n", encoding="utf-8")
+        (self.clone / "uv.toml").write_text("not = [valid\n", encoding="utf-8")
+        self.git("add", "-A")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": str(self.clone)}):
+            said = self.git("commit", "-m", "Change the script")
+        self.assertIn("no task is doing", said)
+        self.assertFalse(ran.exists())
+
+    def test_git_is_never_taken_from_the_working_folder(self):
+        for name in ("git", "git.exe"):
+            (self.clone / name).write_text("#!/bin/sh\n", encoding="utf-8")
+            (self.clone / name).chmod(0o755)
+        with in_folder(self.clone), mock.patch.dict(os.environ, {"PATH": os.pathsep.join([".", "", os.environ["PATH"]])}):
+            self.assertNotEqual(Path(vault.program("git")).parent.resolve(), self.clone.resolve())
+
+    def test_another_version_of_the_script_is_reported_and_replaced_only_by_install(self):
+        self.hook("install")
+        copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+        new = copy.read_bytes()
+        self.install_older()
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(copy.read_bytes(), b"# an older copy\n")
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertEqual(copy.read_bytes(), new)
+        self.git("config", "axiom.python", str(self.root / "gone"))
+        self.assertIn("were not checked", self.git("commit", "--allow-empty", "-m", "No Python"))
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(self.hook("remove"), "missing")
+        self.assertFalse(copy.parent.parent.exists())
+
+    def test_a_vault_that_moved_is_reported_and_install_repairs_it(self):
+        self.hook("install")
+        moved = self.root.parent / "moved vault"
+        self.root.rename(moved)
+        self.root = moved
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertIn("were not checked", self.git("commit", "--allow-empty", "-m", "Before the repair"))
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertIn("no task is doing", self.git("commit", "--allow-empty", "-m", "After the repair"))
+
+    def test_a_later_version_replaces_or_removes_an_older_hook(self):
+        older = vault.HOOK_TEXT + "# older\n"
+        for wanted, state in (("install", "installed"), ("remove", "missing")):
+            with self.subTest(wanted=wanted):
+                with mock.patch.object(vault, "HOOK_TEXT", older):
+                    self.assertEqual(self.hook("install"), "installed")
+                self.assertEqual(self.hook("status"), "outdated")
+                self.assertEqual(self.hook(wanted), state)
+        self.hook("install")
+        edited = self.path.read_text(encoding="utf-8") + "echo mine\n"
+        self.path.write_text(edited, encoding="utf-8", newline="\n")
+        for wanted in ("status", "install", "remove"):
+            self.assertEqual(self.hook(wanted), "other")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), edited)
+
+    def test_a_no_to_an_update_holds_until_there_is_another_version(self):
+        self.hook("install")
+        copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+        self.install_older()
+        self.assertEqual(self.hook("decline"), "kept")
+        self.assertEqual(self.hook("status"), "kept")
+        self.assertEqual(copy.read_bytes(), b"# an older copy\n")
+        with mock.patch.object(vault, "HOOK_TEXT", vault.HOOK_TEXT + "# newer\n"):
+            self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(self.hook("install"), "installed")
+        self.install_older()
+        self.assertEqual(self.hook("status"), "outdated")  # the yes replaced the no
+        self.hook("decline")
+        self.assertEqual(self.hook("remove"), "missing")
+
+    def test_a_hook_that_stops_running_after_a_no_is_reported(self):
+        self.hook("install")
+        copy = self.clone / ".git" / "axiom" / "scripts" / "vault.py"
+        self.install_older()
+        python = self.git("config", "axiom.python").strip()
+        self.assertEqual(self.hook("decline"), "kept")
+        self.git("config", "axiom.python", str(self.root / "gone"))
+        self.assertEqual(self.hook("status"), "outdated")
+        self.git("config", "axiom.python", python)
+        self.assertEqual(self.hook("status"), "kept")
+        copy.unlink()
+        self.assertEqual(self.hook("status"), "outdated")
+        self.assertEqual(self.hook("decline"), "kept")  # a no to the repair is remembered too
+
+    def test_a_file_at_the_place_of_a_copy_is_never_replaced_or_deleted(self):
+        for name in ("scripts/vault.py", "schema.json"):
+            path = self.clone / ".git" / "axiom" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"mine\n")
+            for wanted in ("status", "decline", "install", "remove"):
+                with self.subTest(name=name, wanted=wanted):
+                    self.assertEqual(self.hook(wanted), "other")
+                    self.assertEqual(path.read_bytes(), b"mine\n")
+            self.assertFalse(self.path.exists())
+            self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+            path.unlink()
+
+    def test_a_file_that_a_person_changed_or_put_there_later_is_theirs(self):
+        for name in ("hooks/post-commit", "axiom/scripts/vault.py", "axiom/schema.json"):
+            for folder in (False, True):
+                with self.subTest(name=name, folder=folder):
+                    self.assertEqual(self.hook("install"), "installed")
+                    path = self.clone / ".git" / name
+                    path.unlink()
+                    if folder:
+                        path.mkdir()
+                    else:
+                        path.write_bytes(b"mine\n")
+                    for wanted in ("status", "decline", "install", "remove", "remove"):
+                        self.assertEqual(self.hook(wanted), "other")
+                    left = {p for p in (self.path, *(self.clone / ".git" / "axiom").rglob("*")) if p.is_file()} - {path}
+                    self.assertEqual(len(left), 2 if path == self.path else 0)  # a hook of a person still calls the script
+                    self.assertTrue(path.is_dir() if folder else path.read_bytes() == b"mine\n")
+                    path.rmdir() if folder else path.unlink()
+
+    def test_remove_takes_what_is_left_of_the_hook(self):
+        def delete_hook():
+            self.path.unlink()
+
+        def other_hooks_folder():
+            self.git("config", "core.hooksPath", ".husky")
+
+        for change, state in ((delete_hook, "missing"), (other_hooks_folder, "other")):
+            with self.subTest(change=change.__name__):
+                self.assertEqual(self.hook("install"), "installed")
+                change()
+                self.assertEqual(self.hook("remove"), state)
+                self.assertFalse(self.path.exists() or (self.clone / ".git" / "axiom").exists())
+                self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+
+    def test_a_file_in_the_place_of_a_folder_is_left_alone(self):
+        for name in ("axiom", "axiom/scripts"):
+            path = self.clone / ".git" / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"mine\n")
+            for wanted in ("status", "install", "remove"):
+                with self.subTest(name=name, wanted=wanted):
+                    self.assertEqual(self.hook(wanted), "other")
+            self.assertEqual(path.read_bytes(), b"mine\n")
+            self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+            path.unlink()
+
+    def test_a_file_that_cannot_be_changed_is_named_and_the_command_can_run_again(self):
+        script, real = self.clone / ".git" / "axiom" / "scripts" / "vault.py", Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name == script.name:
+                raise PermissionError(13, "Permission denied", str(path))
+            real(path, *args, **kwargs)
+
+        self.hook("install")
+        for wanted, state in (("install", "installed"), ("remove", "missing")):
+            with self.subTest(wanted=wanted):
+                with mock.patch.object(Path, "unlink", unlink):
+                    code, _, err = self.check("--hook", wanted)
+                self.assertEqual(code, 2)
+                self.assertIn("vault.py could not be changed (Permission denied)", err)
+                self.assertEqual(self.hook(wanted), state)
+        self.assertFalse(script.parent.parent.exists())
+
+    def test_a_setting_that_git_did_not_write_is_an_error_and_a_retry_works(self):
+        lock = self.clone / ".git" / "config.lock"
+        steps = (("decline", "missing", "declined"), ("install", "declined", "installed"), ("decline", "outdated", "kept"), ("remove", None, "missing"))
+        for wanted, before, after in steps:
+            with self.subTest(wanted=wanted, after=after):
+                if after == "kept":
+                    self.install_older()
+                lock.touch()
+                code, out, err = self.check("--hook", wanted)
+                lock.unlink()
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("git settings could not be changed", err)
+                if before:
+                    self.assertEqual(self.hook("status"), before)
+                self.assertEqual(self.hook(wanted), after)
+                self.assertEqual(self.hook("status"), after)
+        self.assertNotIn("axiom.", self.git("config", "--local", "--list"))
+
+    def test_a_hook_deleted_by_hand_can_be_added_again(self):
+        self.hook("install")
+        self.path.unlink()
+        self.assertEqual(self.hook("status"), "missing")  # the copies that are left are ours
+        self.assertEqual(self.hook("install"), "installed")
+
+    def test_removing_the_hook_deletes_only_what_it_added(self):
+        own = [self.clone / ".git" / "axiom" / name for name in ("local.txt", "scripts/local.py")]
+        for path in own:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("mine\n", encoding="utf-8")
+        self.hook("install")
+        self.assertEqual(self.hook("remove"), "missing")
+        self.assertEqual(sorted(p for p in (self.clone / ".git" / "axiom").rglob("*") if p.is_file()), sorted(own))
+
+    def test_a_vault_outside_the_repo_keeps_its_full_path(self):
+        self.hook("install")
+        self.assertEqual(self.git("config", "axiom.vault").strip(), self.root.as_posix())
+
+    def test_the_commit_is_made_when_the_vault_is_gone(self):
+        self.hook("install")
+        self.git("config", "axiom.vault", str(self.root / "gone"))
+        said = self.git("commit", "--allow-empty", "-m", "Still made")
+        self.assertIn("were not checked", said)
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "Still made")
+
+    def test_a_hook_or_a_hooks_folder_that_is_there_is_left_alone(self):
+        own = "#!/bin/sh\necho mine\n"
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(own, encoding="utf-8", newline="\n")
+        for wanted in ("install", "remove", "decline"):
+            self.assertEqual(self.hook(wanted), "other")
+            self.assertEqual(self.path.read_text(encoding="utf-8"), own)
+        self.path.unlink()
+        self.path.mkdir()  # a folder by that name is not ours either
+        self.assertEqual(self.hook("install"), "other")
+        self.path.rmdir()
+        self.git("config", "core.hooksPath", ".husky")
+        self.assertEqual(self.hook("install"), "other")
+        self.assertFalse(self.path.exists() or (self.clone / ".husky").exists())
+
+    def link(self, path: Path, target: Path) -> None:
+        if os.name == "nt" and target.is_dir():  # a junction needs no special right, and is_symlink() does not see it
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(path), str(target)], check=True, capture_output=True)
+            return
+        try:
+            path.symlink_to(target)
+        except OSError as exc:  # Windows asks for a right that most accounts do not have
+            self.skipTest(f"no symbolic links here: {exc}")
+
+    def test_a_linked_hook_is_left_alone(self):
+        shared = self.root.parent / "shared-post-commit"
+        self.path.parent.mkdir(exist_ok=True)
+        self.link(self.path, shared)
+        for there in (False, True):  # first a broken link, then a link to the very text that install writes
+            if there:
+                shared.write_text(vault.HOOK_TEXT, encoding="utf-8", newline="\n")
+            for wanted in ("status", "install", "decline", "remove"):
+                with self.subTest(there=there, wanted=wanted):
+                    self.assertEqual(self.hook(wanted), "other")
+                    self.assertTrue(self.path.is_symlink())
+                    self.assertEqual(shared.exists(), there)
+
+    def test_a_linked_hooks_folder_is_left_alone(self):
+        shared = self.root.parent / "shared-hooks"
+        shared.mkdir()
+        if self.path.parent.exists():
+            self.path.parent.rename(self.root.parent / "old-hooks")
+        self.link(self.path.parent, shared)
+        self.assertEqual(self.hook("install"), "other")
+        self.assertEqual(list(shared.iterdir()), [])
+        (shared / "post-commit").write_text(vault.HOOK_TEXT, encoding="utf-8", newline="\n")
+        self.assertEqual(self.hook("remove"), "other")
+        self.assertTrue((shared / "post-commit").exists())
+
+    def test_a_linked_axiom_folder_is_left_alone(self):
+        shared = self.root.parent / "shared-axiom"
+        (shared / "scripts").mkdir(parents=True)
+        (shared / "scripts" / "vault.py").write_text("mine\n", encoding="utf-8")
+        self.link(self.clone / ".git" / "axiom", shared)
+        for wanted in ("status", "install", "remove"):
+            self.assertEqual(self.hook(wanted), "other")
+        self.assertEqual([p.name for p in shared.rglob("*") if p.is_file()], ["vault.py"])
+        self.assertEqual((shared / "scripts" / "vault.py").read_text(encoding="utf-8"), "mine\n")
+        self.assertFalse(self.path.exists())
+
+    def test_a_no_is_remembered_and_a_later_yes_still_works(self):
+        self.assertEqual(self.hook("decline"), "declined")
+        self.assertEqual(self.hook("status"), "declined")
+        self.assertEqual(self.hook("install"), "installed")
+        self.assertEqual(self.hook("remove"), "missing")
+        self.assertFalse(self.path.exists())
+
+    def test_it_is_not_added_where_it_could_not_work(self):
+        tree = self.root.parent / "a tree"
+        self.git("worktree", "add", "-q", "--detach", str(tree))
+        for python_in in (self.clone, tree):
+            for installed_from in (self.clone, tree):
+                with self.subTest(python_in=python_in.name, installed_from=installed_from.name), \
+                        mock.patch.object(vault, "hook_python", lambda: python_in.resolve() / "tools" / "python"):
+                    code, _, err = self.check("--hook", "install", cwd=installed_from)
+                    self.assertEqual(code, 2)
+                    self.assertIn("inside the repo", err)
+        self.git("remote", "set-url", "origin", "https://github.com/example/unknown")
+        self.assertEqual(self.check("--hook", "install")[0], vault.NO_MATCH)
+        self.assertEqual(self.check("--hook", "install", cwd=self.root)[0], 2)
+        self.assertFalse(self.path.exists())
 
 
 class OneProject(ProjectVault):

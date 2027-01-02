@@ -12,6 +12,7 @@ Standard library only. Usage (quote paths with spaces):
   uv run vault.py <vault> tasks  <change>
   uv run vault.py <vault> close  <change> [--check | --release [--today YYYY-MM-DD]] | close --pending
   uv run vault.py <vault> repo   [<change>] [--origin URL]
+  uv run vault.py <vault> commit-check [<change>] [--base REF | --hook status|install|decline|remove]
   uv run vault.py <vault> comments <note> [--json]
   uv run vault.py <vault> gate   <note> --to <status> [--json]
   uv run vault.py <vault> brief  [--type T[,T]] [--tag TAG] [--note N[,N]] [--level 0|1] [--all]
@@ -45,6 +46,11 @@ copy of this script, not from the copy inside a vault.
 ``repo`` names the repo and the project of the working folder, from its ``origin``. Given a change, it also
 checks that the change is built there. It runs the same from the copy inside a vault.
 
+``commit-check`` compares the working folder's branch with the task notes of its change. Alone, it says what the
+newest commit leaves to write. With ``--base`` it lists each commit since there that no task names; name the change, so nothing is guessed. Neither writes anything. ``--hook install`` adds a
+git ``post-commit`` hook to the working folder's clone, so git runs the check after each commit, in every harness.
+The hook runs a copy of this script in the clone's ``.git`` folder, so no branch can change what runs.
+
 ``comments`` lists a note's open review comments and the answers a person has not checked, and says where an answer
 is recorded. ``gate`` lists the checks before a status change: the script makes the ones it can, and prints the rest
 as questions. Both write nothing.
@@ -58,10 +64,13 @@ as one script (``_meta/scripts/vault.py``), so it cannot be split into modules.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -459,10 +468,19 @@ def without_sign_in(text: str) -> str:
     return re.sub(r"^[^/\s@:]+:[^/\s]*@", "", text)  # an address with no scheme
 
 
+def program(name: str) -> str:
+    """The full path of a program, from ``PATH``. Windows would look in the working folder first, and a branch can put a ``git.exe`` there."""
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        found = shutil.which(os.path.join(folder, name)) if os.path.isabs(folder) else None
+        if found:
+            return found
+    raise FileNotFoundError(name)
+
+
 def ssh_host(host: str) -> str:
     """The real name of an SSH host, from the person's own SSH settings: ``github.com-work`` can be ``github.com``. It connects to nothing."""
     try:
-        done = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
+        done = subprocess.run([program("ssh"), "-G", host], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return host
     found = re.search(r"^hostname (\S+)$", done.stdout, re.M)
@@ -1176,27 +1194,43 @@ def cmd_work(v: Vault, a: argparse.Namespace) -> int:
 NO_MATCH, WRONG_REPO = 3, 4
 
 
+def git(*args: str, at: Path | None = None) -> str | None:
+    """What git prints in the working folder, or in the folder ``at``; ``None`` when it fails or is not there."""
+    env = None
+    if at is not None:  # a git hook names its own repo in these, and they would win over the folder
+        env = {k: val for k, val in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR")}
+    try:
+        done = subprocess.run([program("git"), *args], cwd=at, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
 def working_origin() -> str:
     """The ``origin`` address of the working folder's repo; ``""`` when it has none, or git cannot say."""
-    try:
-        done = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
+    return git("remote", "get-url", "origin") or ""
 
 
-def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
-    """The repo and the project of the working folder, and whether a change is built there. It never guesses."""
+def repos_at(v: Vault, origin: str) -> tuple[str, list[tuple[Project, str]]]:
+    """The address of an origin, and each project and repo name in the vault's settings that has it. One is a match."""
+    address = repo_address(origin)
+    if address not in {repo_address(url) for url in v.repos.values()}:
+        address = repo_address(with_real_host(origin))
+    return address, [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
+
+
+def cmd_repo(v: Vault, a: argparse.Namespace, quiet: bool = False) -> int:
+    """The repo and the project of the working folder, and whether a change is built there. It never guesses.
+
+    ``quiet`` leaves out the answer, and still prints an error.
+    """
     change = v.resolve(a.change) if a.change else None
     if a.change and (not change or change.type != "change"):
         print(f"not a change: {a.change}", file=sys.stderr)
         return 2
     listed = any(p.listed for p in v.projects)
     origin = working_origin() if a.origin is None else a.origin.strip()
-    address = repo_address(origin)
-    if address not in {repo_address(url) for url in v.repos.values()}:
-        address = repo_address(with_real_host(origin))
-    here = [(p, name) for p in v.projects for name, url in p.repos.items() if address and repo_address(url) == address]
+    address, here = repos_at(v, origin)
     names = ", ".join(sorted(v.repos)) or "no repo"
     if len(here) != 1 and listed:
         if here:
@@ -1222,7 +1256,264 @@ def cmd_repo(v: Vault, a: argparse.Namespace) -> int:
         if wanted != repo:
             print(f"error: {change_name(change)} is built in {wanted} ({without_sign_in(v.repos[wanted])}), and this folder is {repo}. Work in a clone of {wanted}.", file=sys.stderr)
             return WRONG_REPO
-    print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
+    if not quiet:
+        print(f"repo: {repo or '-'}\nproject: {project.name or '-'}\nself-approval: {'on' if project.self_approval else 'off'}")
+    return 0
+
+
+BRANCH_STORY = re.compile(r"(?:^|/)(\d+)(?=-|$)")  # 12-new-column, or users/alex/12-new-column
+COMMIT_ID = re.compile(r"\b[0-9a-f]{7,40}\b")
+
+
+def branch_changes(v: Vault, branch: str) -> list[Note]:
+    """The open changes that this branch of the working folder's repo can be for. One is certain.
+
+    The repo matters: two repos of one vault can both have an issue 12.
+    """
+    _, here = repos_at(v, working_origin())
+    if len(here) != 1 and any(p.listed for p in v.projects):
+        return []
+    repo = here[0][1] if len(here) == 1 else ""
+    story = BRANCH_STORY.search(branch)
+    found = []
+    for n in v.notes:
+        if n.type != "change" or n.status in CLOSED or (repo and prop(n, "repo") not in ("", repo)):
+            continue
+        if branch.rsplit("/", 1)[-1] == n.name or (story and story.group(1) in as_list(n.fm.get("ado"))):
+            found.append(n)
+    return found
+
+
+# Git runs a post-commit hook after the commit is made, so it can never stop one. It ends with 0 all the same.
+# It runs no code of the branch that is checked out: install copies this script and its schema into the clone's .git
+# folder, which no branch can change, and the hook runs that copy. It does not use uv, which reads settings, and the
+# Python to use, from the working folder. "-I" keeps Python from loading modules from there.
+# The paths are in the clone's own git settings, which are never committed: they differ per workstation.
+# All worktrees share those settings. A vault inside the repo is kept as a path from its top, where git runs the
+# hook, so each worktree is compared with its own notes. The vault is only read.
+HOOK_TEXT = """#!/bin/sh
+# axiom-design: compares each commit with the change's task notes. vault.py commit-check --hook remove takes it out.
+vault=$(git config --local --get axiom.vault) || exit 0
+python=$(git config --local --get axiom.python)
+script="$(git rev-parse --git-common-dir)/axiom/scripts/vault.py"
+if [ -f "$vault/_meta/vault.json" ] && [ -f "$script" ] && [ -f "$python" ]; then
+  "$python" -I "$script" "$vault" commit-check || echo "axiom: the task notes were not checked."
+else
+  echo "axiom: the task notes were not checked, because the vault, the script, or Python was not found."
+fi
+exit 0
+"""
+HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER = "axiom.vault", "axiom.python", "axiom.commitcheck"  # git settings of the clone
+
+
+def hook_files(common: Path) -> dict[str, tuple[Path, bytes]]:
+    """Each file that install writes in the clone's ``.git`` folder: the git setting that keeps its hash, its place, and its bytes.
+
+    The hook is first, and the script is before its schema, so that remove empties the inner folder first.
+    """
+    return {"axiom.hook": (common / "hooks" / "post-commit", HOOK_TEXT.encode("utf-8")),
+            "axiom.script": (common / "axiom" / "scripts" / "vault.py", Path(__file__).resolve().read_bytes()),
+            "axiom.schema": (common / "axiom" / SCHEMA_FILE, schema_path().read_bytes())}
+
+
+def hook_owners(common: Path) -> dict[str, str]:
+    """Whose each of those files is: ``ours``, ``other``, or ``""`` when nothing is there. Only ours is ever replaced or deleted.
+
+    A file is ours when it still has the hash that install kept. A link, or a Windows junction, can lead to a file
+    that other clones share, or to nothing, so what is behind one is never ours.
+    """
+    owners, real = {}, hook_files(common.resolve())
+    for key, (path, _) in hook_files(common).items():
+        blocked = any(os.path.lexists(p) and not p.is_dir() for p in path.parents)  # a file in the place of a folder
+        if blocked or path.resolve() != real[key][0]:
+            owners[key] = "other"
+        elif not os.path.lexists(path):
+            owners[key] = ""
+        else:
+            ours = path.is_file() and file_hash(path.read_bytes()) == git("config", "--local", "--get", key)
+            owners[key] = "ours" if ours else "other"
+    return owners
+
+
+def hook_python() -> Path:
+    """The Python behind this one. ``uv run`` can use a temporary environment, which uv may delete later."""
+    return Path(getattr(sys, "_base_executable", "") or sys.executable).resolve()
+
+
+def hook_runs(common: Path) -> bool:
+    """Whether the files and the Python that the hook needs are there."""
+    return all(path.is_file() for path, _ in hook_files(common).values()) and Path(git("config", "--local", "--get", HOOK_PYTHON) or "-").is_file()
+
+
+def hook_version(v: Vault, common: Path) -> str:
+    """What a no to an update is about: what install would put in this clone, and whether the hook there can run."""
+    state = f"{vault_setting(v)}\n{hook_runs(common)}".encode("utf-8")
+    return file_hash(b"\n".join([state, *(data for _, data in hook_files(common).values())]))
+
+
+def hook_state(v: Vault, common: Path) -> str:
+    """``installed``, ``outdated`` when it runs another version of this script, reads another vault, or cannot run,
+    ``kept`` when a person said no to replacing that with this version, ``declined``, ``missing``,
+    or ``other`` when the clone has a hook, a hooks folder, or a file in the hook's place that is not ours."""
+    owners = hook_owners(common)
+    if git("config", "--get", "core.hooksPath") or "other" in owners.values():
+        return "other"
+    if not owners["axiom.hook"]:
+        return "declined" if git("config", "--local", "--get", HOOK_ANSWER) == "declined" else "missing"
+    same = hook_runs(common) and all(file_hash(path.read_bytes()) == file_hash(data) for path, data in hook_files(common).values())
+    if same and git("config", "--local", "--get", HOOK_VAULT) == vault_setting(v):  # the vault can have moved
+        return "installed"
+    return "kept" if git("config", "--local", "--get", HOOK_ANSWER) == hook_version(v, common) else "outdated"
+
+
+def save_setting(key: str, value: str | None) -> None:
+    """Write a git setting of the clone, or take it out with ``None``, and read it back: git refuses while its file is locked."""
+    git("config", "--local", *((key, value) if value is not None else ("--unset-all", key)))
+    if git("config", "--local", "--get", key) != value:
+        raise OSError(0, "git refused the change", "this clone's git settings")
+
+
+def remove_hook(common: Path) -> None:
+    """Delete what install wrote and nobody changed, also when the hook is gone or git uses another hooks folder by now.
+
+    A hook that a person changed still calls the script and reads the settings, so then all of it stays.
+    """
+    owners = hook_owners(common)
+    if owners["axiom.hook"] == "other" or not git("config", "--local", "--get", "axiom.hook"):
+        return
+    for key, (path, _) in hook_files(common).items():
+        if owners[key] == "ours":
+            path.unlink()
+        if owners[key] != "other" and key != "axiom.hook":
+            with contextlib.suppress(OSError):  # it is not there, or a file of someone else is in it
+                path.parent.rmdir()
+    for key in (HOOK_VAULT, HOOK_PYTHON, HOOK_ANSWER, *reversed(owners)):  # the hook's own last: while it is there, remove can run again
+        save_setting(key, None)
+
+
+def commit_hook(v: Vault, wanted: str) -> int:
+    """Look at, add, decline, or remove the hook of this clone. All its worktrees share it."""
+    folder = git("rev-parse", "--git-common-dir")
+    if folder is None:
+        print("error: this folder is not in a git repo", file=sys.stderr)
+        return 2
+    common = Path.cwd() / folder  # not resolved: hook_owners looks for a link
+    state = hook_state(v, common)
+    if wanted == "decline" and state == "missing":
+        save_setting(HOOK_ANSWER, "declined")
+        state = "declined"
+    elif wanted == "decline" and state == "outdated":
+        save_setting(HOOK_ANSWER, hook_version(v, common))
+        state = "kept"
+    elif wanted == "remove":
+        remove_hook(common)
+        state = hook_state(v, common)
+    elif wanted == "install" and state != "other":
+        if len(repos_at(v, working_origin())[1]) != 1 and any(p.listed for p in v.projects):
+            print(f"error: this folder's repo is not in {VAULT_JSON}, so it has no changes to check", file=sys.stderr)
+            return NO_MATCH
+        python, trees = hook_python(), git("worktree", "list", "--porcelain") or ""
+        if any(python.is_relative_to(Path(line[9:]).resolve()) for line in trees.splitlines() if line.startswith("worktree ")):
+            print(f"error: this Python is inside the repo ({python}), where a branch can change it. Use one from outside", file=sys.stderr)
+            return 2
+        for key, value in ((HOOK_VAULT, vault_setting(v)), (HOOK_PYTHON, python.as_posix()), (HOOK_ANSWER, None)):
+            save_setting(key, value)
+        for key, (path, data) in reversed(hook_files(common).items()):  # the hook last, when what it runs is there
+            path.unlink(missing_ok=True)  # with the old file gone, a stop halfway leaves nothing that looks like a person's
+            save_setting(key, file_hash(data))
+            write_file(path, data)
+        hook_files(common)["axiom.hook"][0].chmod(0o755)
+        state = "installed"
+    print(f"hook: {state}")
+    if state == "outdated":
+        print("It runs another version of this script, reads the vault at another path, or its files or its Python are gone. --hook install replaces them.")
+    if state == "other":
+        print("This clone has its own post-commit hook, hooks folder, or files in .git/axiom, or one of them is a link. They are left alone. Run commit-check <change> --base before each push.")
+    return 0
+
+
+def folder_in_repo(v: Vault) -> str:
+    """The vault's path from the top of the working folder's repo; ``""`` when it is outside it, or is the repo itself."""
+    here, there = git("rev-parse", "--git-common-dir"), git("rev-parse", "--git-common-dir", at=v.root)
+    if here is None or there is None or (Path.cwd() / here).resolve() != (v.root / there).resolve():
+        return ""
+    return (git("rev-parse", "--show-prefix", at=v.root) or "").rstrip("/")
+
+
+def vault_setting(v: Vault) -> str:
+    """Where the hook finds the vault: from the top of the repo when it is inside it, the full path when it is not."""
+    return folder_in_repo(v) or v.root.as_posix()
+
+
+def vault_here(v: Vault, folder: str) -> Vault | None:
+    """The copy of an embedded vault in this worktree: each worktree has the notes of its own branch. ``None`` when it has no copy."""
+    top = git("rev-parse", "--show-toplevel")
+    copy = (Path(top) / folder).resolve() if top and folder else v.root
+    if copy == v.root:
+        return v
+    return Vault(copy) if (copy / VAULT_JSON).is_file() else None
+
+
+def cmd_commit_check(v: Vault, a: argparse.Namespace) -> int:
+    """What the commits of this branch leave to write in the task notes. It reads git and the vault, and changes no note."""
+    if a.hook:
+        try:
+            return commit_hook(v, a.hook)
+        except OSError as exc:
+            print(f"error: {exc.filename or 'a file of the hook'} could not be changed ({exc.strerror or exc}). Correct that, then run --hook {a.hook} again", file=sys.stderr)
+            return 2
+    folder = folder_in_repo(v)
+    here = vault_here(v, folder)
+    if here is None:  # the notes of the other checkout are another branch's, and could name these commits
+        print(f"error: nothing was checked, because this branch has no vault at {folder}. Bring in the branch that has it, then check again", file=sys.stderr)
+        return NO_MATCH
+    v = here
+    # Each commit that updates a note of an embedded vault would be one more that no task names, without end.
+    outside = [":(top)", f":(top,exclude,literal){folder}"] if folder else []
+    if a.change:
+        code = cmd_repo(v, argparse.Namespace(change=a.change, origin=None), quiet=True)
+        if code:
+            return code
+        change = v.resolve(a.change)
+    else:
+        branch = git("symbolic-ref", "--short", "-q", "HEAD") or ""
+        found = branch_changes(v, branch)
+        if len(found) != 1:
+            if not a.base:
+                return 0  # the hook runs on every branch, and most are not for a change
+            # Silence before a push would look like a check that passed.
+            which = f"{len(found)} changes fit ({', '.join(change_name(n) for n in found)})" if found else "no open change fits"
+            print(f"error: nothing was checked, because {which} the branch '{branch or 'HEAD'}'. Name the change: commit-check <change> --base {a.base}", file=sys.stderr)
+            return NO_MATCH
+        change = found[0]
+    kids = tasks_by_change(v).get(change.name, [])
+    named = [c for k in kids for value in as_list(k.fm.get("commit")) for c in COMMIT_ID.findall(value.lower())]
+    span = [f"{a.base}..HEAD"] if a.base else ["HEAD^!"]  # that one commit, also when it is the first
+    # COMMIT_ID reads seven characters or more, and a clone's core.abbrev can ask for fewer.
+    log = git("log", "--abbrev=7", "--no-merges", "--format=%H %h %s", *span, "--", *outside)
+    if log is None:
+        print(f"error: git cannot list the commits since {a.base or 'the last one'}; fetch it, or name another --base", file=sys.stderr)
+        return 2
+    commits = [line.split(" ", 2) for line in log.splitlines()]  # a commit with no message has two parts, or an empty third
+    missing = [(short, "".join(subject) or "(no message)") for full, short, *subject in commits if not any(full.startswith(c) for c in named)]
+    if a.base:
+        if not missing:
+            print(f"{change_name(change)}: every commit is in a task note.")
+            return 0
+        print(f"{change_name(change)}: no task note names these commits. Write each one in its task's 'commit', or write the task that is missing.")
+        for short, subject in missing:
+            print(f"{short} {subject}")
+        return 0
+    if not missing:
+        return 0
+    commit = missing[0][0]
+    doing = [task_label(k, change) for k in kids if k.status == TASK_DOING]
+    if doing:
+        print(f"{change_name(change)}: {', '.join(doing)} {TASK_DOING}. Set the task that commit {commit} finishes to done, with that commit in its note.")
+    else:
+        print(f"{change_name(change)}: no task is {TASK_DOING}, so commit {commit} has no task. Correct the task notes now: write or start its task, then name the commit in it.")
+    if change.status != CHANGE_STARTED:
+        print(f"{change_name(change)} is {change.status}, and its branch has commits. Set it {CHANGE_STARTED}.")
     return 0
 
 
@@ -2692,6 +2983,11 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("repo", help="the repo and project of the working folder, and whether a change is built there; writes nothing")
     s.add_argument("change", nargs="?", help="a change that must belong to this repo")
     s.add_argument("--origin", help="the repo's address (default: the working folder's git origin)")
+    s = sub.add_parser("commit-check", help="what this branch's commits leave to write in the task notes; changes no note")
+    s.add_argument("change", nargs="?", help="the change the branch is for (default: found by the branch's name)")
+    s = s.add_mutually_exclusive_group()
+    s.add_argument("--hook", choices=("status", "install", "decline", "remove"), help="the git hook that runs the check after each commit in this clone")
+    s.add_argument("--base", help="list each commit since this ref, such as origin/main, that no task names (default: look at the newest commit only)")
     s = sub.add_parser("comments", help="a note's open comments and answers to check, and where they are recorded; writes nothing")
     s.add_argument("note")
     s.add_argument("--json", action="store_true", help="print it as JSON, for a tool")
@@ -2727,7 +3023,7 @@ def main(argv: list[str] | None = None) -> int:
     return {"index": cmd_index, "impact": cmd_impact, "brief": cmd_brief,
             "lint": cmd_lint, "stats": cmd_stats, "lexcheck": cmd_lexcheck, "stale": cmd_stale,
             "migrate": cmd_migrate, "tasks": cmd_tasks, "work": cmd_work, "close": cmd_close,
-            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo,
+            "add-project": cmd_add, "add-repo": cmd_add, "repo": cmd_repo, "commit-check": cmd_commit_check,
             "comments": cmd_comments, "gate": cmd_gate}[a.cmd](v, a)
 
 

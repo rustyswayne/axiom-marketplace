@@ -79,6 +79,37 @@ Only the person can say that a change needs none. Never write that line, or inve
 git checkout -b {resolved-branch-name}
 ```
 
+### Check the notes at each commit
+
+After you make or check out the branch of a design vault's change, see whether this clone checks the change's task notes at each commit. Git runs the check, so it works in every harness. `<vault>` is as above.
+
+```bash
+uv run "<vault>/_meta/scripts/vault.py" "<vault>" commit-check --hook status
+```
+
+| It prints | Do |
+|---|---|
+| `hook: installed`, `hook: kept`, or `hook: declined` | Go on, and do not mention it |
+| `hook: missing` | Ask once: "Shall I add a git hook to this clone? After each commit on a change's branch it says which task note to update. It never blocks a commit." On a yes run `--hook install`, on a no `--hook decline`, in place of `--hook status` |
+| `hook: outdated` | The hook runs its own copy of the check, and the vault moved or has another version, or the copy cannot run. Ask: "Shall I update the git hook in this clone to the vault's version of the check?" On a yes run `--hook install`, on a no `--hook decline`, which is remembered until there is another version |
+| `hook: other` | The clone has hooks of its own. Change nothing, and say that the check runs before each push instead |
+| `invalid choice: 'commit-check'` | The vault's script is older. Offer `axiom-design:vault-update`, and go on |
+
+Never add or update the hook without that yes.
+
+**A vault inside this repo:** `--hook install` copies the script of the branch that is checked out, and every worktree then runs that copy. So before you ask about `missing` or `outdated`, compare the vault's `_meta` folder with the default branch:
+
+```bash
+git fetch origin {default-branch}
+git diff --quiet FETCH_HEAD -- "<vault>/_meta"
+git status --porcelain -- "<vault>/_meta"
+```
+
+Run them one at a time, and stop at the first that fails. Ask only when all three exit 0 and the third prints nothing. In any other case do not offer the hook, and say why:
+
+- **The fetch failed:** the default branch could not be checked, so the hook waits until it can be. Never compare with an `origin/{default-branch}` from an earlier fetch.
+- **There is a difference:** this branch has its own version of the check, and the hook can be added once that version is merged.
+
 ## Branch Checkout (existing)
 
 ```bash
